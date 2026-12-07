@@ -1,0 +1,24 @@
+# Local toolchains & temporary analysis workspace (never commit)
+.tools/
+.work/
+
+# Android build outputs & signing keys
+muteads_app/build/
+muteads_app/dist/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# Secrets & environment files
+.env
+.env.*
+!.env.example
+
+# Python / uv
+__pycache__/
+*.py[cod]
+.venv/
+
+# Nested Artemis runtime state
+artemis/
