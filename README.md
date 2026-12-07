@@ -1,7 +1,10 @@
 <div align="center">
 
-<!-- Uncomment once you generate your hero banner at docs/images/banner.png (1600x600 / 8:3 PNG or WebP) -->
-<!-- <img src="./docs/images/banner.png" alt="MuteAds Banner" width="100%" /> -->
+<img src="./docs/images/banner.png" alt="MuteAds Midnight Sky Banner" width="100%" />
+
+<br /><br />
+
+<img src="./docs/images/logo.png" width="76" alt="MuteAds Logo" />
 
 # MuteAds
 
@@ -9,10 +12,11 @@
 
 Block banner, interstitial, rewarded, and mid-roll ad networks inside selected Android apps while keeping media streaming smooth, anti-adblockers bypassed, idle RAM at zero, and phone calls, Banking, UPI, and Government apps untouched.
 
-![Android 10+](https://img.shields.io/badge/Android-10%2B%20(API%2029%2B)-10B981?style=flat-square)
-![Zero Root](https://img.shields.io/badge/Root-Not%20Required-162320?style=flat-square)
-![Build](https://img.shields.io/badge/Build-Zero--Gradle%20SDK-162320?style=flat-square)
-![License](https://img.shields.io/badge/License-MIT-60A5FA?style=flat-square)
+![Android 10+](https://img.shields.io/badge/Android-10%2B%20(API%2029%2B)-0E2859?style=flat-square&labelColor=070D19&color=7CC4FF)
+![Zero Root](https://img.shields.io/badge/Root-Not%20Required-070D19?style=flat-square&color=6EE7B7)
+![Build](https://img.shields.io/badge/Build-Zero--Gradle%20SDK-070D19?style=flat-square&color=F4EFE6)
+![Security Audited](https://img.shields.io/badge/Security-Hardened-070D19?style=flat-square&color=7CC4FF)
+![License](https://img.shields.io/badge/License-MIT-070D19?style=flat-square&color=F4EFE6)
 
 </div>
 
@@ -22,21 +26,25 @@ Block banner, interstitial, rewarded, and mid-roll ad networks inside selected A
 
 <table>
   <tr>
-    <td align="center" width="25%">
-      <img src="./docs/screenshots/shield.png" width="190" alt="MuteAds Shield Tab" /><br />
-      <sub><b>Shield Overview</b><br />Master VPN control & added apps</sub>
+    <td align="center" width="20%">
+      <img src="./docs/screenshots/shield.png" width="165" alt="MuteAds Shield Tab" /><br />
+      <sub><b>Shield Overview</b><br />Status orb & per-app toggle</sub>
     </td>
-    <td align="center" width="25%">
-      <img src="./docs/screenshots/apps.png" width="190" alt="MuteAds My Apps Tab" /><br />
-      <sub><b>My Apps Workspace</b><br />Only your added apps + 1-tap toggle</sub>
+    <td align="center" width="20%">
+      <img src="./docs/screenshots/apps.png" width="165" alt="MuteAds My Apps Tab" /><br />
+      <sub><b>My Apps Workspace</b><br />Only added apps + quick actions</sub>
     </td>
-    <td align="center" width="25%">
-      <img src="./docs/screenshots/activity-graph.png" width="190" alt="MuteAds Activity Live Graph" /><br />
-      <sub><b>Activity & Live Graph</b><br />10s stacked bar traffic & block rate</sub>
+    <td align="center" width="20%">
+      <img src="./docs/screenshots/activity-graph.png" width="165" alt="MuteAds Activity Live Graph" /><br />
+      <sub><b>Activity & Live Graph</b><br />10s traffic bars & block rate</sub>
     </td>
-    <td align="center" width="25%">
-      <img src="./docs/screenshots/tracker-inspector.png" width="190" alt="MuteAds App Tracker Inspector" /><br />
-      <sub><b>Tracker Inspector</b><br />Static SDK scan & per-app control</sub>
+    <td align="center" width="20%">
+      <img src="./docs/screenshots/rules.png" width="165" alt="MuteAds Rules & Safety Tab" /><br />
+      <sub><b>Rules & Safety</b><br />Setting info cards & domain list</sub>
+    </td>
+    <td align="center" width="20%">
+      <img src="./docs/screenshots/tracker-inspector.png" width="165" alt="MuteAds App Tracker Inspector" /><br />
+      <sub><b>Tracker Inspector</b><br />Static SDK scan & Start/Stop</sub>
     </td>
   </tr>
 </table>
@@ -68,6 +76,10 @@ MuteAds solves all four cleanly without rooting your phone or touching target AP
 ---
 
 ## How It Works
+
+<p align="center">
+  <img src="./docs/images/architecture.png" alt="MuteAds Per-App Traffic & Safety Architecture" width="95%" />
+</p>
 
 ```mermaid
 flowchart LR
@@ -137,8 +149,12 @@ Copy a structured prompt from [`PROMPTS.md`](./PROMPTS.md) into **Antigravity**,
 
 ```text
 muteads/
-├── .agents/skills/android-adblock/     # Universal AI agent skill (SKILL.md + bypass notes)
-├── docs/screenshots/                   # Sanitized MuteAds mobile UI screenshots
+├── .agents/skills/
+│   ├── android-adblock/                # Universal AI agent skill (SKILL.md + bypass notes)
+│   └── security-audit/                 # Cloudflare security-audit skill for code & IPC hardening
+├── docs/
+│   ├── images/                         # MuteAds hero banner, logo, and architecture diagram
+│   └── screenshots/                    # Sanitized MuteAds mobile UI screenshots
 ├── muteads_app/                        # Open-source zero-Gradle Android VpnService ad blocker
 │   ├── AndroidManifest.xml             # App manifest (API 29+, VpnService, QS Tile, Receiver)
 │   ├── build_apk.ps1 / build_apk.sh    # 6-step aapt2 + javac + d8 + zipalign + apksigner scripts
@@ -154,7 +170,7 @@ muteads/
 │       ├── MuteAdsTileService.java     # 1-tap Android Quick Settings tile
 │       ├── PackageInstallReceiver.java # Newly installed app tracker scanner
 │       ├── data/                       # AppCatalog, ApkTrackerScanner, AppSafetyClassifier, TrackerStore
-│       └── ui/                         # OnboardingView, FloatingNavBar, Shield/Apps/Activity/Rules, TrafficGraphView, UiTokens
+│       └── ui/                         # SkyBackdropView, StatusOrbView, WavyRuleView, FloatingNavBar, Shield/Apps/Activity/Rules, TrafficGraphView, OnboardingView, UiTokens
 ├── scripts/
 │   ├── setup_tools.ps1 / .sh           # Installs adb, uv, JDK, Android build-tools, ARTEMIS
 │   ├── inspect_apk.py                  # Static DEX/APK ad SDK & anti-adblock analyzer

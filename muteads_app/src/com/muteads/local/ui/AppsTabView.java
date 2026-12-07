@@ -2,6 +2,7 @@ package com.muteads.local.ui;
 
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Color;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageView;
@@ -33,7 +34,7 @@ public final class AppsTabView extends ScrollView {
     public AppsTabView(Context ctx, Actions actions) {
         super(ctx);
         this.actions = actions;
-        setBackgroundColor(UiTokens.BG_PRIMARY);
+        setBackgroundColor(Color.TRANSPARENT);
 
         container = new LinearLayout(ctx);
         container.setOrientation(LinearLayout.VERTICAL);
@@ -46,24 +47,25 @@ public final class AppsTabView extends ScrollView {
 
         LinearLayout titleCol = new LinearLayout(ctx);
         titleCol.setOrientation(LinearLayout.VERTICAL);
-        titleCol.addView(UiTokens.singleLine(ctx, "My Apps", 19f, UiTokens.TEXT_PRIMARY, true));
-        countSubTv = UiTokens.singleLine(ctx, "Added apps only • tap to inspect trackers", 11.5f, UiTokens.TEXT_SECONDARY, false);
+        titleCol.addView(UiTokens.editorialTitle(ctx, "My Apps", 20f, UiTokens.TEXT_PRIMARY));
+        countSubTv = UiTokens.monoLabel(ctx, "ADDED APPS ONLY", 10.5f, UiTokens.TEXT_SECONDARY, false);
         titleCol.addView(countSubTv, UiTokens.matchWrap(UiTokens.dp(ctx, 2)));
         LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         tLp.rightMargin = UiTokens.dp(ctx, 10);
         hdr.addView(titleCol, tLp);
 
-        TextView addBtn = UiTokens.pillButton(ctx, "+ Add App", UiTokens.BG_PRIMARY, UiTokens.ACCENT, 0);
-        addBtn.setPadding(UiTokens.dp(ctx, 11), UiTokens.dp(ctx, 7), UiTokens.dp(ctx, 11), UiTokens.dp(ctx, 7));
+        TextView addBtn = UiTokens.pillButton(ctx, "+ Add App", UiTokens.IVORY_INK, UiTokens.ACCENT, 0);
+        addBtn.setPadding(UiTokens.dp(ctx, 12), UiTokens.dp(ctx, 7), UiTokens.dp(ctx, 12), UiTokens.dp(ctx, 7));
         addBtn.setTextSize(11.5f);
         addBtn.setOnClickListener(v -> ctx.startActivity(new Intent(ctx, AddAppActivity.class)));
         hdr.addView(addBtn);
 
         container.addView(hdr, UiTokens.matchWrap(0));
+        container.addView(new WavyRuleView(ctx), UiTokens.matchWrap(UiTokens.dp(ctx, 8)));
 
         listBox = new LinearLayout(ctx);
         listBox.setOrientation(LinearLayout.VERTICAL);
-        container.addView(listBox, UiTokens.matchWrap(UiTokens.dp(ctx, 10)));
+        container.addView(listBox, UiTokens.matchWrap(UiTokens.dp(ctx, 6)));
 
         refresh();
     }
@@ -94,7 +96,7 @@ public final class AppsTabView extends ScrollView {
             msg.setGravity(Gravity.CENTER);
             empty.addView(msg, UiTokens.matchWrap(UiTokens.dp(ctx, 6)));
 
-            TextView cta = UiTokens.pillButton(ctx, "+ Add App From Device", UiTokens.BG_PRIMARY, UiTokens.ACCENT, 0);
+            TextView cta = UiTokens.pillButton(ctx, "+ Add App From Device", UiTokens.IVORY_INK, UiTokens.ACCENT, 0);
             cta.setOnClickListener(v -> ctx.startActivity(new Intent(ctx, AddAppActivity.class)));
             empty.addView(cta, UiTokens.matchWrap(UiTokens.dp(ctx, 12)));
 
@@ -141,9 +143,9 @@ public final class AppsTabView extends ScrollView {
         top.addView(info, infoLp);
 
         String badgeLabel = (isProtected && vpnUp) ? "ACTIVE" : (isProtected ? "READY" : "STOPPED");
-        int badgeFg = (isProtected && vpnUp) ? UiTokens.ACCENT : (isProtected ? UiTokens.INFO : UiTokens.TEXT_MUTED);
-        int badgeBg = (isProtected && vpnUp) ? UiTokens.ACCENT_DIM : (isProtected ? UiTokens.INFO_DIM : UiTokens.BG_CARD_ALT);
-        top.addView(UiTokens.badge(ctx, badgeLabel, badgeFg, badgeBg));
+        int badgeFg = (isProtected && vpnUp) ? UiTokens.MINT_ACTIVE : (isProtected ? UiTokens.INFO : UiTokens.TEXT_MUTED);
+        int badgeBg = (isProtected && vpnUp) ? UiTokens.MINT_DIM : (isProtected ? UiTokens.INFO_DIM : UiTokens.BG_CARD_ALT);
+        top.addView(UiTokens.dottedBadge(ctx, badgeLabel, badgeFg, badgeBg, badgeFg));
         card.addView(top, UiTokens.matchWrap(0));
 
         // Footer bar: tracker summary + Start/Stop button
@@ -163,7 +165,7 @@ public final class AppsTabView extends ScrollView {
             summary += " • " + live.blocked.get() + " blk";
         }
 
-        TextView sumTv = UiTokens.singleLine(ctx, summary, 11f, UiTokens.TEXT_SECONDARY, false);
+        TextView sumTv = UiTokens.monoLabel(ctx, summary, 10f, UiTokens.TEXT_SECONDARY, false);
         LinearLayout.LayoutParams sumLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         sumLp.rightMargin = UiTokens.dp(ctx, 8);
         bot.addView(sumTv, sumLp);
@@ -171,7 +173,7 @@ public final class AppsTabView extends ScrollView {
         boolean activeNow = isProtected && vpnUp;
         TextView toggleBtn = activeNow
             ? UiTokens.pillButton(ctx, "Stop Protection", UiTokens.DANGER, UiTokens.DANGER_DIM, UiTokens.DANGER)
-            : UiTokens.pillButton(ctx, "Start Protection", UiTokens.BG_PRIMARY, UiTokens.ACCENT, 0);
+            : UiTokens.pillButton(ctx, "Start Protection", UiTokens.IVORY_INK, UiTokens.ACCENT, 0);
         toggleBtn.setTextSize(11f);
         toggleBtn.setPadding(UiTokens.dp(ctx, 10), UiTokens.dp(ctx, 5), UiTokens.dp(ctx, 10), UiTokens.dp(ctx, 5));
         toggleBtn.setOnClickListener(v -> actions.onToggleAppProtection(pkg, !activeNow));

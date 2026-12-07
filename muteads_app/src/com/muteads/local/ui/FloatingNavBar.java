@@ -41,11 +41,11 @@ public final class FloatingNavBar extends LinearLayout {
         setPadding(padH, padV, padH, padV);
 
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.parseColor("#F0162320"));
-        bg.setCornerRadius(UiTokens.dp(ctx, 22));
+        bg.setColor(UiTokens.BG_PILL);
+        bg.setCornerRadius(UiTokens.dp(ctx, 26));
         bg.setStroke(Math.max(1, UiTokens.dp(ctx, 1)), UiTokens.BORDER_PILL);
         setBackground(bg);
-        setElevation(UiTokens.dp(ctx, 8));
+        setElevation(UiTokens.dp(ctx, 10));
 
         for (int i = 0; i < 4; i++) {
             final int idx = i;
@@ -63,7 +63,8 @@ public final class FloatingNavBar extends LinearLayout {
 
             TextView tv = new TextView(ctx);
             tv.setText(LABELS[i]);
-            tv.setTextSize(10f);
+            tv.setTextSize(9.5f);
+            tv.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL));
             tv.setMaxLines(1);
             tv.setSingleLine(true);
             tv.setEllipsize(TextUtils.TruncateAt.END);
@@ -108,12 +109,12 @@ public final class FloatingNavBar extends LinearLayout {
         for (int i = 0; i < 4; i++) {
             boolean active = (i == selectedIndex);
             items[i].setBackground(active
-                ? UiTokens.rounded(ctx, UiTokens.ACCENT_DIM, 0, 18)
+                ? UiTokens.rounded(ctx, 0x2DF4EFE6, UiTokens.BORDER_PILL, 20)
                 : null);
             int tint = active ? UiTokens.ACCENT : UiTokens.TEXT_MUTED;
             iconViews[i].setColorFilter(tint);
-            labelViews[i].setTextColor(active ? UiTokens.TEXT_PRIMARY : UiTokens.TEXT_MUTED);
-            labelViews[i].setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            labelViews[i].setTextColor(active ? UiTokens.ACCENT : UiTokens.TEXT_MUTED);
+            labelViews[i].setTypeface(Typeface.create(Typeface.MONOSPACE, active ? Typeface.BOLD : Typeface.NORMAL));
         }
     }
 }

@@ -3,12 +3,14 @@ package com.muteads.local;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.graphics.Color;
 import android.net.VpnService;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -20,7 +22,9 @@ import com.muteads.local.data.ApkTrackerScanner;
 import com.muteads.local.data.AppCatalog;
 import com.muteads.local.data.AppSafetyClassifier;
 import com.muteads.local.data.TrackerStore;
+import com.muteads.local.ui.SkyBackdropView;
 import com.muteads.local.ui.UiTokens;
+import com.muteads.local.ui.WavyRuleView;
 
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -35,6 +39,7 @@ public class AppDetailActivity extends Activity {
     private TextView statusPill;
     private TextView protectBtn;
     private TextView removeBtn;
+    private SkyBackdropView skyBackdrop;
     private Switch safePinSwitch;
     private LinearLayout staticBox;
     private LinearLayout liveBox;
@@ -63,7 +68,7 @@ public class AppDetailActivity extends Activity {
 
     private void buildUi() {
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(UiTokens.BG_PRIMARY);
+        scroll.setBackgroundColor(Color.TRANSPARENT);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -88,10 +93,11 @@ public class AppDetailActivity extends Activity {
         topBar.addView(backBtn, bLp);
 
         topBar.addView(
-            UiTokens.singleLine(this, "App Tracker Inspector", 17f, UiTokens.TEXT_PRIMARY, true),
+            UiTokens.editorialTitle(this, "App Tracker Inspector", 18.5f, UiTokens.TEXT_PRIMARY),
             new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         );
         root.addView(topBar, UiTokens.matchWrap(0));
+        root.addView(new WavyRuleView(this), UiTokens.matchWrap(UiTokens.dp(this, 6)));
 
         // App Header Card + Dedicated Start / Stop Controls
         LinearLayout headerCard = new LinearLayout(this);
@@ -197,32 +203,42 @@ public class AppDetailActivity extends Activity {
         liveCard.addView(liveBox, UiTokens.matchWrap(UiTokens.dp(this, 6)));
         root.addView(liveCard, UiTokens.matchWrap(UiTokens.dp(this, 10)));
 
-        setContentView(scroll);
+        FrameLayout shell = new FrameLayout(this);
+        skyBackdrop = new SkyBackdropView(this);
+        skyBackdrop.setActiveGlow(MuteAdsVpnService.isRunning.get());
+        shell.addView(skyBackdrop, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ));
+        shell.addView(scroll, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ));
+        setContentView(shell);
     }
 
     private void refreshControls() {
         boolean isProtected = BlockRules.isAppProtected(this, pkg);
         boolean isManaged = BlockRules.isAppManaged(this, pkg);
         boolean vpnUp = MuteAdsVpnService.isRunning.get();
+        if (skyBackdrop != null) skyBackdrop.setActiveGlow(vpnUp);
 
         if (isProtected && vpnUp) {
             statusPill.setText("ACTIVE");
-            statusPill.setTextColor(UiTokens.ACCENT);
-            statusPill.setBackground(UiTokens.rounded(this, UiTokens.ACCENT_DIM, 0, 8));
+            statusPill.setTextColor(UiTokens.MINT_ACTIVE);
+            statusPill.setBackground(UiTokens.dashed(this, UiTokens.MINT_DIM, UiTokens.MINT_ACTIVE, 20));
         } else if (isProtected) {
             statusPill.setText("READY");
             statusPill.setTextColor(UiTokens.INFO);
-            statusPill.setBackground(UiTokens.rounded(this, UiTokens.INFO_DIM, 0, 8));
+            statusPill.setBackground(UiTokens.dashed(this, UiTokens.INFO_DIM, UiTokens.INFO, 20));
         } else {
             statusPill.setText("STOPPED");
             statusPill.setTextColor(UiTokens.TEXT_MUTED);
-            statusPill.setBackground(UiTokens.rounded(this, UiTokens.BG_CARD_ALT, 0, 8));
+            statusPill.setBackground(UiTokens.dashed(this, UiTokens.BG_CARD_ALT, UiTokens.BORDER_SUBTLE, 20));
         }
 
         if (isProtected && vpnUp) {
             protectBtn.setText("Stop Ad Protection");
             protectBtn.setTextColor(UiTokens.DANGER);
-            protectBtn.setBackground(UiTokens.rounded(this, UiTokens.DANGER_DIM, UiTokens.DANGER, 10));
+            protectBtn.setBackground(UiTokens.rounded(this, UiTokens.DANGER_DIM, UiTokens.DANGER, 22));
             protectBtn.setOnClickListener(v -> {
                 BlockRules.setAppProtected(this, pkg, false);
                 MuteAdsVpnService.syncState(this);
@@ -232,15 +248,15 @@ public class AppDetailActivity extends Activity {
             });
         } else {
             protectBtn.setText("Start Ad Protection");
-            protectBtn.setTextColor(UiTokens.BG_PRIMARY);
-            protectBtn.setBackground(UiTokens.rounded(this, UiTokens.ACCENT, 0, 10));
+            protectBtn.setTextColor(UiTokens.IVORY_INK);
+            protectBtn.setBackground(UiTokens.rounded(this, UiTokens.ACCENT, 0, 22));
             protectBtn.setOnClickListener(v -> startProtectionForApp());
         }
 
         if (isManaged) {
             removeBtn.setText("Remove");
             removeBtn.setTextColor(UiTokens.TEXT_SECONDARY);
-            removeBtn.setBackground(UiTokens.rounded(this, UiTokens.BG_CARD_ALT, UiTokens.BORDER_SUBTLE, 10));
+            removeBtn.setBackground(UiTokens.rounded(this, UiTokens.BG_CARD_ALT, UiTokens.BORDER_SUBTLE, 22));
             removeBtn.setOnClickListener(v -> {
                 BlockRules.removeManagedApp(this, pkg);
                 MuteAdsVpnService.syncState(this);
@@ -250,7 +266,7 @@ public class AppDetailActivity extends Activity {
         } else {
             removeBtn.setText("+ Add App");
             removeBtn.setTextColor(UiTokens.ACCENT);
-            removeBtn.setBackground(UiTokens.rounded(this, UiTokens.ACCENT_DIM, UiTokens.ACCENT, 10));
+            removeBtn.setBackground(UiTokens.rounded(this, UiTokens.ACCENT_DIM, UiTokens.BORDER_PILL, 22));
             removeBtn.setOnClickListener(v -> {
                 BlockRules.addManagedApp(this, pkg, false);
                 refreshControls();

@@ -3,6 +3,7 @@ package com.muteads.local;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.graphics.Color;
 import android.net.VpnService;
 import android.os.Bundle;
 import android.text.Editable;
@@ -10,6 +11,7 @@ import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -19,7 +21,9 @@ import android.widget.Toast;
 
 import com.muteads.local.data.AppCatalog;
 import com.muteads.local.data.AppSafetyClassifier;
+import com.muteads.local.ui.SkyBackdropView;
 import com.muteads.local.ui.UiTokens;
+import com.muteads.local.ui.WavyRuleView;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -59,7 +63,7 @@ public class AddAppActivity extends Activity {
 
     private void buildUi() {
         scrollView = new ScrollView(this);
-        scrollView.setBackgroundColor(UiTokens.BG_PRIMARY);
+        scrollView.setBackgroundColor(Color.TRANSPARENT);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -85,11 +89,12 @@ public class AddAppActivity extends Activity {
 
         LinearLayout hdrText = new LinearLayout(this);
         hdrText.setOrientation(LinearLayout.VERTICAL);
-        hdrText.addView(UiTokens.singleLine(this, "Add App", 18f, UiTokens.TEXT_PRIMARY, true));
-        summaryTv = UiTokens.singleLine(this, "Loading apps on phone...", 11f, UiTokens.TEXT_SECONDARY, false);
+        hdrText.addView(UiTokens.editorialTitle(this, "Add App", 19f, UiTokens.TEXT_PRIMARY));
+        summaryTv = UiTokens.monoLabel(this, "LOADING PACKAGES...", 10f, UiTokens.TEXT_SECONDARY, false);
         hdrText.addView(summaryTv);
         topBar.addView(hdrText, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         root.addView(topBar, UiTokens.matchWrap(0));
+        root.addView(new WavyRuleView(this), UiTokens.matchWrap(UiTokens.dp(this, 6)));
 
         loadingBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         loadingBar.setIndeterminate(true);
@@ -164,7 +169,7 @@ public class AddAppActivity extends Activity {
         pageInfoTv = UiTokens.singleLine(this, "Page 1 of 1", 11.5f, UiTokens.TEXT_SECONDARY, true);
         pageInfoTv.setGravity(Gravity.CENTER);
 
-        nextBtn = UiTokens.pillButton(this, "Next >", UiTokens.BG_PRIMARY, UiTokens.ACCENT, 0);
+        nextBtn = UiTokens.pillButton(this, "Next >", UiTokens.IVORY_INK, UiTokens.ACCENT, 0);
         nextBtn.setTextSize(11.5f);
         nextBtn.setPadding(UiTokens.dp(this, 12), UiTokens.dp(this, 6), UiTokens.dp(this, 12), UiTokens.dp(this, 6));
         nextBtn.setOnClickListener(v -> {
@@ -181,7 +186,16 @@ public class AddAppActivity extends Activity {
         pager.addView(nextBtn);
         root.addView(pager, UiTokens.matchWrap(UiTokens.dp(this, 14)));
 
-        setContentView(scrollView);
+        FrameLayout shell = new FrameLayout(this);
+        SkyBackdropView bg = new SkyBackdropView(this);
+        bg.setActiveGlow(MuteAdsVpnService.isRunning.get());
+        shell.addView(bg, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ));
+        shell.addView(scrollView, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ));
+        setContentView(shell);
         updateChips();
     }
 
@@ -311,16 +325,16 @@ public class AddAppActivity extends Activity {
 
         boolean added = BlockRules.isAppManaged(this, entry.packageName);
         if (added) {
-            TextView addedBadge = UiTokens.badge(this, "Added", UiTokens.ACCENT, UiTokens.ACCENT_DIM);
+            TextView addedBadge = UiTokens.dottedBadge(this, "Added", UiTokens.MINT_ACTIVE, UiTokens.MINT_DIM, UiTokens.MINT_ACTIVE);
             row.addView(addedBadge);
         } else if (AppSafetyClassifier.isSensitive(entry.safety)) {
-            TextView safeBtn = UiTokens.pillButton(this, "Safe Shield", UiTokens.WARNING, UiTokens.WARNING_DIM, 0);
+            TextView safeBtn = UiTokens.pillButton(this, "Safe Shield", UiTokens.WARNING, UiTokens.WARNING_DIM, UiTokens.WARNING);
             safeBtn.setTextSize(10.5f);
             safeBtn.setPadding(UiTokens.dp(this, 9), UiTokens.dp(this, 5), UiTokens.dp(this, 9), UiTokens.dp(this, 5));
             safeBtn.setOnClickListener(v -> confirmSensitiveAdd(entry));
             row.addView(safeBtn);
         } else {
-            TextView addBtn = UiTokens.pillButton(this, "+ Add", UiTokens.BG_PRIMARY, UiTokens.ACCENT, 0);
+            TextView addBtn = UiTokens.pillButton(this, "+ Add", UiTokens.IVORY_INK, UiTokens.ACCENT, 0);
             addBtn.setTextSize(11f);
             addBtn.setPadding(UiTokens.dp(this, 10), UiTokens.dp(this, 5), UiTokens.dp(this, 10), UiTokens.dp(this, 5));
             addBtn.setOnClickListener(v -> addAndProtect(entry.packageName));

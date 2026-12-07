@@ -199,20 +199,25 @@ public final class TunForwarder {
         if (totalLen < off + 8) return;
         int srcPort = u16(pkt, off);
         int dstPort = u16(pkt, off + 2);
+        if (dstPort < 1 || dstPort > 65535) return;
         int udpLen = u16(pkt, off + 4);
         int payloadOff = off + 8;
         int payloadLen = Math.min(udpLen - 8, totalLen - payloadOff);
-        if (payloadLen <= 0) return;
+        if (payloadLen <= 0 || payloadLen > MTU) return;
 
         final byte[] payload = Arrays.copyOfRange(pkt, payloadOff, payloadOff + payloadLen);
 
         executor.submit(() -> {
             DatagramSocket ds = null;
             try {
+                InetAddress dstAddr = InetAddress.getByAddress(dstIp);
+                if (dstAddr.isAnyLocalAddress() || dstAddr.isLoopbackAddress()
+                    || dstAddr.isLinkLocalAddress() || dstAddr.isMulticastAddress()) {
+                    return;
+                }
                 ds = new DatagramSocket();
                 vpn.protect(ds);
                 ds.setSoTimeout(5000);
-                InetAddress dstAddr = InetAddress.getByAddress(dstIp);
                 ds.send(new DatagramPacket(payload, payload.length, dstAddr, dstPort));
 
                 byte[] rx = new byte[MTU];
@@ -249,6 +254,7 @@ public final class TunForwarder {
         }
 
         if ((flags & FLAG_SYN) != 0 && (flags & FLAG_ACK) == 0) {
+            if (dstPort < 1 || dstPort > 65535 || tcpSessions.size() >= 256) return;
             TcpSession existing = tcpSessions.get(key);
             if (existing != null) return;
             String ownerPkg = resolveOwnerPkg(srcIp, srcPort, dstIp, dstPort);
@@ -305,9 +311,16 @@ public final class TunForwarder {
 
         void connectAndStart() {
             try {
+                InetAddress dstAddr = InetAddress.getByAddress(remoteIp);
+                if (dstAddr.isAnyLocalAddress() || dstAddr.isLoopbackAddress()
+                    || dstAddr.isLinkLocalAddress() || dstAddr.isMulticastAddress()) {
+                    sendRst();
+                    close(true);
+                    return;
+                }
                 Socket s = new Socket();
                 vpn.protect(s);
-                s.connect(new InetSocketAddress(InetAddress.getByAddress(remoteIp), remotePort), 12000);
+                s.connect(new InetSocketAddress(dstAddr, remotePort), 12000);
                 s.setSoTimeout(60000);
                 this.socket = s;
                 this.sockOut = s.getOutputStream();

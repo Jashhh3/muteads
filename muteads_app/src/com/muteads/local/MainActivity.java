@@ -7,6 +7,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Process;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
@@ -20,6 +21,7 @@ import com.muteads.local.ui.FloatingNavBar;
 import com.muteads.local.ui.OnboardingView;
 import com.muteads.local.ui.RulesTabView;
 import com.muteads.local.ui.ShieldTabView;
+import com.muteads.local.ui.SkyBackdropView;
 import com.muteads.local.ui.UiTokens;
 
 /** Main shell hosting the 3-step Onboarding Wizard or 4-tab UI with floating pill bottom bar. */
@@ -28,6 +30,7 @@ public class MainActivity extends Activity {
     public static final String EXTRA_TAB = "tab_index";
 
     private FrameLayout rootLayout;
+    private SkyBackdropView skyBackdrop;
     private FrameLayout tabHost;
     private FloatingNavBar navBar;
 
@@ -48,7 +51,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        AppCatalog.loadAllAsync(this, null);
         handleIntent(getIntent());
         renderRoot();
     }
@@ -61,6 +63,15 @@ public class MainActivity extends Activity {
         renderRoot();
     }
 
+    private boolean isTrustedIntentCaller() {
+        if (Build.VERSION.SDK_INT >= 34) {
+            int uid = getLaunchedFromUid();
+            return uid == Process.myUid() || uid == Process.SHELL_UID || uid == Process.ROOT_UID;
+        }
+        String caller = getCallingPackage();
+        return caller == null || getPackageName().equals(caller);
+    }
+
     private void handleIntent(Intent intent) {
         if (intent == null) return;
         if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
@@ -69,20 +80,23 @@ public class MainActivity extends Activity {
             intent.removeExtra("autostart");
             return;
         }
+        boolean trusted = isTrustedIntentCaller();
         String target = intent.getStringExtra("target");
         if (target != null && !target.trim().isEmpty()) {
-            BlockRules.setTargetPackage(this, target.trim());
             intent.removeExtra("target");
+            if (trusted) BlockRules.setTargetPackage(this, target.trim());
         }
         String blocklist = intent.getStringExtra("blocklist");
         if (blocklist != null && !blocklist.trim().isEmpty()) {
-            BlockRules.setPatternsText(this, blocklist);
             intent.removeExtra("blocklist");
+            if (trusted) BlockRules.setPatternsText(this, blocklist);
         }
         if (intent.getBooleanExtra("autostart", false)) {
             intent.removeExtra("autostart");
-            BlockRules.setOnboardingDone(this, true);
-            startVpnFlow();
+            if (trusted) {
+                BlockRules.setOnboardingDone(this, true);
+                startVpnFlow();
+            }
         }
     }
 
@@ -102,7 +116,16 @@ public class MainActivity extends Activity {
                     renderMainShell();
                 }
             });
-            setContentView(wizard);
+            FrameLayout shell = new FrameLayout(this);
+            SkyBackdropView bg = new SkyBackdropView(this);
+            bg.setActiveGlow(true);
+            shell.addView(bg, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+            ));
+            shell.addView(wizard, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+            ));
+            setContentView(shell);
             return;
         }
         renderMainShell();
@@ -111,6 +134,12 @@ public class MainActivity extends Activity {
     private void renderMainShell() {
         rootLayout = new FrameLayout(this);
         rootLayout.setBackgroundColor(UiTokens.BG_PRIMARY);
+
+        skyBackdrop = new SkyBackdropView(this);
+        skyBackdrop.setActiveGlow(MuteAdsVpnService.isRunning.get());
+        rootLayout.addView(skyBackdrop, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ));
 
         tabHost = new FrameLayout(this);
         rootLayout.addView(tabHost, new FrameLayout.LayoutParams(
@@ -227,6 +256,7 @@ public class MainActivity extends Activity {
     }
 
     private void refreshVisibleTab() {
+        if (skyBackdrop != null) skyBackdrop.setActiveGlow(MuteAdsVpnService.isRunning.get());
         if (navBar == null) return;
         switch (navBar.getSelectedTab()) {
             case 0: if (shieldTab != null) shieldTab.refresh(); break;
@@ -237,6 +267,7 @@ public class MainActivity extends Activity {
     }
 
     private void refreshAllTabs() {
+        if (skyBackdrop != null) skyBackdrop.setActiveGlow(MuteAdsVpnService.isRunning.get());
         if (shieldTab != null) shieldTab.refresh();
         if (appsTab != null) appsTab.refresh();
         if (activityTab != null) activityTab.refresh();

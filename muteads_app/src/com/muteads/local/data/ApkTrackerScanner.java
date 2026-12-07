@@ -210,6 +210,7 @@ public final class ApkTrackerScanner {
             Set<String> integrityHits) {
         try (ZipFile zf = new ZipFile(apkPath)) {
             java.util.Enumeration<? extends ZipEntry> en = zf.entries();
+            int dexScanned = 0;
             while (en.hasMoreElements()) {
                 ZipEntry entry = en.nextElement();
                 String name = entry.getName();
@@ -217,7 +218,9 @@ public final class ApkTrackerScanner {
                     for (String m : INTEGRITY_MARKERS) {
                         if (name.contains(m)) integrityHits.add(m);
                     }
-                } else if (name.endsWith(".dex") && !name.startsWith("assets/") && entry.getSize() > 112 && entry.getSize() <= MAX_DEX_BYTES) {
+                } else if (dexScanned < 16 && name.endsWith(".dex") && !name.startsWith("assets/")
+                    && entry.getSize() > 112 && entry.getSize() <= MAX_DEX_BYTES) {
+                    dexScanned++;
                     byte[] dex = readEntry(zf, entry);
                     if (dex != null) {
                         scanDexStrings(dex, adHits, analyticsHits, antiHits, integrityHits);

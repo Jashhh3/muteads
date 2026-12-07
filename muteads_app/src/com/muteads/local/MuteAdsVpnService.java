@@ -13,6 +13,7 @@ import android.net.ProxyInfo;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.ParcelFileDescriptor;
+import android.os.Process;
 import android.system.OsConstants;
 import android.util.Log;
 
@@ -36,6 +37,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -66,6 +68,7 @@ public class MuteAdsVpnService extends VpnService {
     private ServerSocket proxyServer;
     private TunForwarder tunForwarder;
     private ExecutorService proxyExecutor;
+    private ExecutorService relayExecutor;
     private ConnectivityManager cm;
     private volatile List<String> patterns = new ArrayList<>();
     private volatile Set<String> allowSet = new LinkedHashSet<>();
@@ -297,6 +300,12 @@ public class MuteAdsVpnService extends VpnService {
             );
             pool.allowCoreThreadTimeOut(true);
             proxyExecutor = pool;
+            ThreadPoolExecutor rPool = new ThreadPoolExecutor(
+                2, 32, 20L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(128),
+                new ThreadPoolExecutor.DiscardOldestPolicy()
+            );
+            rPool.allowCoreThreadTimeOut(true);
+            relayExecutor = rPool;
             proxyExecutor.submit(this::acceptLoop);
             Log.i(TAG, "MuteAds started (TUN + proxy 127.0.0.1:" + port + ") target=" + activeTarget);
         } catch (Exception e) {
@@ -305,10 +314,7 @@ public class MuteAdsVpnService extends VpnService {
         }
     }
 
-    private String resolveProxyOwner(Socket client) {
-        if (protectedSnapshot.size() == 1) {
-            return protectedSnapshot.iterator().next();
-        }
+    private String resolveAuthorizedProxyOwner(Socket client) {
         try {
             if (cm != null && client.getRemoteSocketAddress() instanceof InetSocketAddress
                 && client.getLocalSocketAddress() instanceof InetSocketAddress) {
@@ -317,19 +323,33 @@ public class MuteAdsVpnService extends VpnService {
                     (InetSocketAddress) client.getRemoteSocketAddress(),
                     (InetSocketAddress) client.getLocalSocketAddress()
                 );
+                if (uid == Process.myUid()) return null;
                 if (uid > 0) {
                     PackageManager pm = getPackageManager();
                     String[] pkgs = pm.getPackagesForUid(uid);
                     if (pkgs != null && pkgs.length > 0) {
+                        if (BlockRules.isAllAppsMode(this)) {
+                            for (String p : pkgs) {
+                                if (AppSafetyClassifier.isSensitive(AppSafetyClassifier.classify(this, p, null))) {
+                                    return null;
+                                }
+                            }
+                            return pkgs[0];
+                        }
                         for (String p : pkgs) {
                             if (protectedSnapshot.contains(p)) return p;
                         }
-                        return pkgs[0];
+                        return null;
                     }
                 }
             }
         } catch (Throwable ignored) {}
         return protectedSnapshot.isEmpty() ? "protected.app" : protectedSnapshot.iterator().next();
+    }
+
+    private static boolean isRestrictedAddress(InetAddress addr) {
+        return addr == null || addr.isAnyLocalAddress() || addr.isLoopbackAddress()
+            || addr.isLinkLocalAddress() || addr.isMulticastAddress();
     }
 
     private void acceptLoop() {
@@ -352,14 +372,26 @@ public class MuteAdsVpnService extends VpnService {
 
     private void handleProxyClient(Socket client) {
         Socket remote = null;
+        Future<?> upFuture = null;
         try {
             client.setSoTimeout(30000);
-            String ownerPkg = resolveProxyOwner(client);
+            String ownerPkg = resolveAuthorizedProxyOwner(client);
+            if (ownerPkg == null) {
+                client.close();
+                return;
+            }
             BufferedInputStream in = new BufferedInputStream(client.getInputStream());
             OutputStream out = client.getOutputStream();
 
             byte[] headerBytes = readHeaders(in);
             if (headerBytes == null || headerBytes.length == 0) {
+                client.close();
+                return;
+            }
+            if (headerBytes.length > 32768) {
+                out.write("HTTP/1.1 431 Request Header Fields Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    .getBytes(StandardCharsets.US_ASCII));
+                out.flush();
                 client.close();
                 return;
             }
@@ -397,7 +429,7 @@ public class MuteAdsVpnService extends VpnService {
                 }
             }
 
-            if (host == null || host.isEmpty()) {
+            if (host == null || host.isEmpty() || port < 1 || port > 65535) {
                 client.close();
                 return;
             }
@@ -420,13 +452,22 @@ public class MuteAdsVpnService extends VpnService {
                 return;
             }
 
+            InetAddress resolved = InetAddress.getByName(host);
+            if (isRestrictedAddress(resolved)) {
+                out.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    .getBytes(StandardCharsets.US_ASCII));
+                out.flush();
+                client.close();
+                return;
+            }
+
             allowedCount.incrementAndGet();
             TrackerStore.record(ownerPkg, host, false, "PROXY_OK");
             Log.i(TAG, "PROXY_ALLOW [" + ownerPkg + "] " + host);
 
             remote = new Socket();
             protect(remote);
-            remote.connect(new InetSocketAddress(host, port), 15000);
+            remote.connect(new InetSocketAddress(resolved, port), 15000);
             remote.setSoTimeout(60000);
 
             if ("CONNECT".equals(method)) {
@@ -439,13 +480,18 @@ public class MuteAdsVpnService extends VpnService {
             }
 
             final Socket rFinal = remote;
-            Thread t1 = new Thread(() -> relay(in, rFinal));
-            t1.start();
+            ExecutorService relExec = relayExecutor;
+            if (relExec != null && !relExec.isShutdown()) {
+                upFuture = relExec.submit(() -> relay(in, rFinal));
+            }
             relay(remote.getInputStream(), client);
-            t1.join(500);
+            if (upFuture != null) {
+                try { upFuture.get(500, TimeUnit.MILLISECONDS); } catch (Exception ignored) {}
+            }
         } catch (Exception e) {
             Log.w(TAG, "PROXY_ERR: " + e.getMessage());
         } finally {
+            if (upFuture != null) upFuture.cancel(true);
             closeQuietly(client);
             closeQuietly(remote);
         }
@@ -522,6 +568,10 @@ public class MuteAdsVpnService extends VpnService {
         if (proxyExecutor != null) {
             proxyExecutor.shutdownNow();
             proxyExecutor = null;
+        }
+        if (relayExecutor != null) {
+            relayExecutor.shutdownNow();
+            relayExecutor = null;
         }
     }
 

@@ -54,16 +54,17 @@ public final class AppCatalog {
         void onComplete(List<AppEntry> entries);
     }
 
-    private static final ExecutorService IO_EXEC = createIoPool();
+    private static final ExecutorService IO_EXEC = createIoPool(1, 2);
+    private static final ExecutorService ICON_EXEC = createIoPool(1, 2);
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final LruCache<String, Drawable> ICON_CACHE = new LruCache<>(36);
     private static volatile List<AppEntry> cachedCatalog = Collections.emptyList();
 
     private AppCatalog() {}
 
-    private static ExecutorService createIoPool() {
+    private static ExecutorService createIoPool(int core, int max) {
         ThreadPoolExecutor pool = new ThreadPoolExecutor(
-            0, 2, 15L, TimeUnit.SECONDS, new LinkedBlockingQueue<>()
+            core, max, 12L, TimeUnit.SECONDS, new LinkedBlockingQueue<>()
         );
         pool.allowCoreThreadTimeOut(true);
         return pool;
@@ -177,7 +178,7 @@ public final class AppCatalog {
         }
         target.setImageResource(android.R.drawable.sym_def_app_icon);
         final Context appCtx = ctx.getApplicationContext();
-        IO_EXEC.submit(() -> {
+        ICON_EXEC.submit(() -> {
             try {
                 Drawable d = appCtx.getPackageManager().getApplicationIcon(pkg);
                 if (d != null) {

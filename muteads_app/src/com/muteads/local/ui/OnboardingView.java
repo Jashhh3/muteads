@@ -1,6 +1,7 @@
 package com.muteads.local.ui;
 
 import android.content.Context;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -47,7 +48,7 @@ public final class OnboardingView extends ScrollView {
     public OnboardingView(Context ctx, Callback callback) {
         super(ctx);
         this.callback = callback;
-        setBackgroundColor(UiTokens.BG_PRIMARY);
+        setBackgroundColor(Color.TRANSPARENT);
         setFillViewport(true);
 
         content = new LinearLayout(ctx);
@@ -62,34 +63,45 @@ public final class OnboardingView extends ScrollView {
 
     private void buildSkeleton() {
         Context ctx = getContext();
-        stepBadge = UiTokens.badge(ctx, "STEP 1 OF 3", UiTokens.ACCENT, UiTokens.ACCENT_DIM);
-        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(
+        LinearLayout topHdr = new LinearLayout(ctx);
+        topHdr.setOrientation(LinearLayout.HORIZONTAL);
+        topHdr.setGravity(Gravity.CENTER_VERTICAL);
+        StatusOrbView orb = new StatusOrbView(ctx);
+        orb.setState(StatusOrbView.STATE_ACTIVE);
+        LinearLayout.LayoutParams oLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
-        content.addView(stepBadge, badgeLp);
+        oLp.rightMargin = UiTokens.dp(ctx, 8);
+        topHdr.addView(orb, oLp);
+
+        stepBadge = UiTokens.dottedBadge(ctx, "STEP 1 OF 3", UiTokens.INFO, UiTokens.INFO_DIM, UiTokens.INFO);
+        topHdr.addView(stepBadge);
+        content.addView(topHdr, UiTokens.matchWrap(0));
 
         titleTv = new TextView(ctx);
-        titleTv.setTextSize(21f);
-        titleTv.setTypeface(Typeface.DEFAULT_BOLD);
+        titleTv.setTextSize(22f);
+        titleTv.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
         titleTv.setTextColor(UiTokens.TEXT_PRIMARY);
         content.addView(titleTv, UiTokens.matchWrap(UiTokens.dp(ctx, 10)));
 
         subtitleTv = UiTokens.body(ctx, "", 12.5f, UiTokens.TEXT_SECONDARY);
         content.addView(subtitleTv, UiTokens.matchWrap(UiTokens.dp(ctx, 6)));
 
+        content.addView(new WavyRuleView(ctx), UiTokens.matchWrap(UiTokens.dp(ctx, 10)));
+
         cardBox = new LinearLayout(ctx);
         cardBox.setOrientation(LinearLayout.VERTICAL);
         cardBox.setBackground(UiTokens.card(ctx));
         int p = UiTokens.dp(ctx, 12);
         cardBox.setPadding(p, p, p, p);
-        content.addView(cardBox, UiTokens.matchWrap(UiTokens.dp(ctx, 14)));
+        content.addView(cardBox, UiTokens.matchWrap(UiTokens.dp(ctx, 8)));
 
         LinearLayout navRow = new LinearLayout(ctx);
         navRow.setOrientation(LinearLayout.HORIZONTAL);
         navRow.setGravity(Gravity.CENTER_VERTICAL);
 
         leftBtn = UiTokens.pillButton(ctx, "Skip", UiTokens.TEXT_SECONDARY, UiTokens.BG_CARD, UiTokens.BORDER_SUBTLE);
-        rightBtn = UiTokens.pillButton(ctx, "Next", UiTokens.BG_PRIMARY, UiTokens.ACCENT, 0);
+        rightBtn = UiTokens.pillButton(ctx, "Next", UiTokens.IVORY_INK, UiTokens.ACCENT, 0);
 
         LinearLayout.LayoutParams lpLeft = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         lpLeft.rightMargin = UiTokens.dp(ctx, 8);

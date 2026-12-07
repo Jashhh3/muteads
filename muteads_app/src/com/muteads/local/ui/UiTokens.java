@@ -11,27 +11,34 @@ import android.view.WindowInsets;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** Shared dark-mode design tokens, rounded drawable factories, and anti-overlap helpers. */
+/** Midnight Sapphire & Frosted Glass UI tokens, editorial serif & monospace typography helpers. */
 public final class UiTokens {
-    public static final int BG_PRIMARY = Color.parseColor("#0A0F0E");
-    public static final int BG_CARD = Color.parseColor("#121A18");
-    public static final int BG_CARD_ALT = Color.parseColor("#16211E");
-    public static final int BG_PILL = Color.parseColor("#162320");
-    public static final int BORDER_SUBTLE = Color.parseColor("#1F2F2B");
-    public static final int BORDER_PILL = Color.parseColor("#2A403A");
+    // Deep sapphire & atmospheric surfaces
+    public static final int BG_PRIMARY = Color.parseColor("#070D19");
+    public static final int SKY_MID = Color.parseColor("#0D1E3A");
+    public static final int SKY_GLOW = Color.parseColor("#184276");
+    public static final int BG_CARD = Color.parseColor("#BF101B30");
+    public static final int BG_CARD_ALT = Color.parseColor("#CC162540");
+    public static final int BG_PILL = Color.parseColor("#EB0E1A2E");
+    public static final int BORDER_SUBTLE = Color.parseColor("#2A4169");
+    public static final int BORDER_PILL = Color.parseColor("#3D5B8C");
 
-    public static final int ACCENT = Color.parseColor("#10B981");
-    public static final int ACCENT_DIM = Color.parseColor("#183E33");
-    public static final int DANGER = Color.parseColor("#F87171");
-    public static final int DANGER_DIM = Color.parseColor("#3B1C1E");
-    public static final int WARNING = Color.parseColor("#FBBF24");
-    public static final int WARNING_DIM = Color.parseColor("#3A2E14");
-    public static final int INFO = Color.parseColor("#60A5FA");
-    public static final int INFO_DIM = Color.parseColor("#1B2D44");
+    // Primary ivory contrast + Sky Blue telemetry + Coral Rose block
+    public static final int ACCENT = Color.parseColor("#F4EFE6");
+    public static final int ACCENT_DIM = Color.parseColor("#283E66");
+    public static final int IVORY_INK = Color.parseColor("#091326");
+    public static final int DANGER = Color.parseColor("#F28B82");
+    public static final int DANGER_DIM = Color.parseColor("#3D1E29");
+    public static final int WARNING = Color.parseColor("#F6C177");
+    public static final int WARNING_DIM = Color.parseColor("#3B2D1B");
+    public static final int INFO = Color.parseColor("#7CC4FF");
+    public static final int INFO_DIM = Color.parseColor("#193252");
+    public static final int MINT_ACTIVE = Color.parseColor("#6EE7B7");
+    public static final int MINT_DIM = Color.parseColor("#143B3A");
 
-    public static final int TEXT_PRIMARY = Color.parseColor("#EDF7F3");
-    public static final int TEXT_SECONDARY = Color.parseColor("#9EB3AC");
-    public static final int TEXT_MUTED = Color.parseColor("#6F857E");
+    public static final int TEXT_PRIMARY = Color.parseColor("#F4EFE6");
+    public static final int TEXT_SECONDARY = Color.parseColor("#AFC1DF");
+    public static final int TEXT_MUTED = Color.parseColor("#7388AC");
 
     private UiTokens() {}
 
@@ -49,8 +56,29 @@ public final class UiTokens {
         return gd;
     }
 
+    public static GradientDrawable dashed(Context ctx, int fillColor, int strokeColor, int radiusDp) {
+        GradientDrawable gd = new GradientDrawable();
+        gd.setColor(fillColor);
+        gd.setCornerRadius(dp(ctx, radiusDp));
+        gd.setStroke(Math.max(1, dp(ctx, 1)), strokeColor, dp(ctx, 4), dp(ctx, 3));
+        return gd;
+    }
+
     public static GradientDrawable card(Context ctx) {
-        return rounded(ctx, BG_CARD, BORDER_SUBTLE, 12);
+        return rounded(ctx, BG_CARD, BORDER_SUBTLE, 16);
+    }
+
+    public static TextView editorialTitle(Context ctx, String text, float sp, int color) {
+        TextView tv = singleLine(ctx, text, sp, color, true);
+        tv.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
+        tv.setLetterSpacing(-0.01f);
+        return tv;
+    }
+
+    public static TextView monoLabel(Context ctx, String text, float sp, int color, boolean bold) {
+        TextView tv = singleLine(ctx, text, sp, color, bold);
+        tv.setTypeface(Typeface.create(Typeface.MONOSPACE, bold ? Typeface.BOLD : Typeface.NORMAL));
+        return tv;
     }
 
     public static TextView singleLine(Context ctx, String text, float sp, int color, boolean bold) {
@@ -70,21 +98,28 @@ public final class UiTokens {
         tv.setText(text == null ? "" : text);
         tv.setTextSize(sp);
         tv.setTextColor(color);
-        tv.setLineSpacing(0f, 1.2f);
+        tv.setLineSpacing(0f, 1.24f);
         return tv;
     }
 
     public static TextView badge(Context ctx, String text, int fgColor, int bgColor) {
-        TextView tv = singleLine(ctx, text, 9.5f, fgColor, true);
-        tv.setBackground(rounded(ctx, bgColor, 0, 8));
-        tv.setPadding(dp(ctx, 7), dp(ctx, 2), dp(ctx, 7), dp(ctx, 2));
+        TextView tv = monoLabel(ctx, text, 9.5f, fgColor, true);
+        tv.setBackground(rounded(ctx, bgColor, 0, 20));
+        tv.setPadding(dp(ctx, 8), dp(ctx, 3), dp(ctx, 8), dp(ctx, 3));
+        return tv;
+    }
+
+    public static TextView dottedBadge(Context ctx, String text, int fgColor, int bgColor, int strokeColor) {
+        TextView tv = monoLabel(ctx, text, 9.5f, fgColor, true);
+        tv.setBackground(dashed(ctx, bgColor, strokeColor, 20));
+        tv.setPadding(dp(ctx, 8), dp(ctx, 3), dp(ctx, 8), dp(ctx, 3));
         return tv;
     }
 
     public static TextView pillButton(Context ctx, String text, int fgColor, int bgColor, int strokeColor) {
         TextView tv = singleLine(ctx, text, 12f, fgColor, true);
-        tv.setBackground(rounded(ctx, bgColor, strokeColor, 10));
-        tv.setPadding(dp(ctx, 12), dp(ctx, 8), dp(ctx, 12), dp(ctx, 8));
+        tv.setBackground(rounded(ctx, bgColor, strokeColor, 22));
+        tv.setPadding(dp(ctx, 13), dp(ctx, 8), dp(ctx, 13), dp(ctx, 8));
         tv.setGravity(android.view.Gravity.CENTER);
         tv.setClickable(true);
         tv.setFocusable(true);

@@ -2,6 +2,7 @@ package com.muteads.local.ui;
 
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
@@ -32,6 +33,7 @@ public final class ShieldTabView extends ScrollView {
     private final LinearLayout container;
 
     private TextView statusPill;
+    private StatusOrbView statusOrb;
     private TextView heroTitle;
     private TextView heroSub;
     private TextView masterBtn;
@@ -43,7 +45,7 @@ public final class ShieldTabView extends ScrollView {
     public ShieldTabView(Context ctx, HostActions actions) {
         super(ctx);
         this.actions = actions;
-        setBackgroundColor(UiTokens.BG_PRIMARY);
+        setBackgroundColor(Color.TRANSPARENT);
 
         container = new LinearLayout(ctx);
         container.setOrientation(LinearLayout.VERTICAL);
@@ -55,27 +57,34 @@ public final class ShieldTabView extends ScrollView {
     }
 
     private void buildUi(Context ctx) {
-        // Header row
+        // Header row with glowing status orb + editorial serif brand + dotted status pill
         LinearLayout hdr = new LinearLayout(ctx);
         hdr.setOrientation(LinearLayout.HORIZONTAL);
         hdr.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView brand = UiTokens.singleLine(ctx, "MuteAds", 19f, UiTokens.TEXT_PRIMARY, true);
+        statusOrb = new StatusOrbView(ctx);
+        LinearLayout.LayoutParams orbLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        orbLp.rightMargin = UiTokens.dp(ctx, 8);
+        hdr.addView(statusOrb, orbLp);
+
+        TextView brand = UiTokens.editorialTitle(ctx, "MuteAds", 21f, UiTokens.TEXT_PRIMARY);
         LinearLayout.LayoutParams brandLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         hdr.addView(brand, brandLp);
 
-        statusPill = UiTokens.badge(ctx, "STOPPED", UiTokens.DANGER, UiTokens.DANGER_DIM);
+        statusPill = UiTokens.dottedBadge(ctx, "STOPPED", UiTokens.DANGER, UiTokens.DANGER_DIM, UiTokens.DANGER);
         hdr.addView(statusPill);
         container.addView(hdr, UiTokens.matchWrap(0));
 
-        // Hero Shield Card
+        // Frosted Glass Hero Card
         LinearLayout hero = new LinearLayout(ctx);
         hero.setOrientation(LinearLayout.VERTICAL);
         hero.setBackground(UiTokens.card(ctx));
         int p = UiTokens.dp(ctx, 13);
         hero.setPadding(p, p, p, p);
 
-        heroTitle = UiTokens.singleLine(ctx, "Ad Protection Stopped", 15.5f, UiTokens.TEXT_PRIMARY, true);
+        heroTitle = UiTokens.editorialTitle(ctx, "Ad Protection Stopped", 16.5f, UiTokens.TEXT_PRIMARY);
         hero.addView(heroTitle, UiTokens.matchWrap(0));
 
         heroSub = UiTokens.body(ctx, "Tap Start to protect your added apps.", 11.5f, UiTokens.TEXT_SECONDARY);
@@ -84,7 +93,7 @@ public final class ShieldTabView extends ScrollView {
         LinearLayout btnRow = new LinearLayout(ctx);
         btnRow.setOrientation(LinearLayout.HORIZONTAL);
 
-        masterBtn = UiTokens.pillButton(ctx, "Start Ad Protection", UiTokens.BG_PRIMARY, UiTokens.ACCENT, 0);
+        masterBtn = UiTokens.pillButton(ctx, "Start Ad Protection", UiTokens.IVORY_INK, UiTokens.ACCENT, 0);
         masterBtn.setOnClickListener(v -> actions.onToggleMasterVpn());
         LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.35f);
         mLp.rightMargin = UiTokens.dp(ctx, 8);
@@ -115,29 +124,31 @@ public final class ShieldTabView extends ScrollView {
         // Banking / Gov / Call safety status card
         LinearLayout safeCard = new LinearLayout(ctx);
         safeCard.setOrientation(LinearLayout.VERTICAL);
-        safeCard.setBackground(UiTokens.rounded(ctx, UiTokens.BG_CARD, UiTokens.BORDER_SUBTLE, 11));
+        safeCard.setBackground(UiTokens.rounded(ctx, UiTokens.BG_CARD, UiTokens.BORDER_SUBTLE, 14));
         int sp = UiTokens.dp(ctx, 11);
         safeCard.setPadding(sp, sp, sp, sp);
 
-        TextView safeHdr = UiTokens.singleLine(ctx, "Calls, Banking & Gov Shield", 12f, UiTokens.ACCENT, true);
+        TextView safeHdr = UiTokens.monoLabel(ctx, "CALLS, BANKING & GOV SHIELD", 10.5f, UiTokens.INFO, true);
         safeCard.addView(safeHdr, UiTokens.matchWrap(0));
-        safetySummaryTv = UiTokens.body(ctx, "", 11f, UiTokens.TEXT_SECONDARY);
-        safeCard.addView(safetySummaryTv, UiTokens.matchWrap(UiTokens.dp(ctx, 2)));
+        safetySummaryTv = UiTokens.body(ctx, "", 11.5f, UiTokens.TEXT_SECONDARY);
+        safeCard.addView(safetySummaryTv, UiTokens.matchWrap(UiTokens.dp(ctx, 3)));
         container.addView(safeCard, UiTokens.matchWrap(UiTokens.dp(ctx, 8)));
+
+        container.addView(new WavyRuleView(ctx), UiTokens.matchWrap(UiTokens.dp(ctx, 10)));
 
         // Added / Protected apps header
         LinearLayout listHdr = new LinearLayout(ctx);
         listHdr.setOrientation(LinearLayout.HORIZONTAL);
         listHdr.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView listTitle = UiTokens.singleLine(ctx, "Your Added Apps", 14f, UiTokens.TEXT_PRIMARY, true);
+        TextView listTitle = UiTokens.editorialTitle(ctx, "Your Added Apps", 15f, UiTokens.TEXT_PRIMARY);
         listHdr.addView(listTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView manageLink = UiTokens.singleLine(ctx, "Manage >", 12f, UiTokens.ACCENT, true);
+        TextView manageLink = UiTokens.monoLabel(ctx, "MANAGE >", 10.5f, UiTokens.INFO, true);
         manageLink.setClickable(true);
         manageLink.setOnClickListener(v -> actions.onOpenAppsTab());
         listHdr.addView(manageLink);
-        container.addView(listHdr, UiTokens.matchWrap(UiTokens.dp(ctx, 12)));
+        container.addView(listHdr, UiTokens.matchWrap(UiTokens.dp(ctx, 6)));
 
         activeAppsList = new LinearLayout(ctx);
         activeAppsList.setOrientation(LinearLayout.VERTICAL);
@@ -151,8 +162,8 @@ public final class ShieldTabView extends ScrollView {
         int p = UiTokens.dp(ctx, 11);
         card.setPadding(p, p, p, p);
 
-        TextView val = UiTokens.singleLine(ctx, "0", 19f, isBlocked ? UiTokens.ACCENT : UiTokens.INFO, true);
-        TextView lbl = UiTokens.singleLine(ctx, label, 11f, UiTokens.TEXT_SECONDARY, false);
+        TextView val = UiTokens.monoLabel(ctx, "0", 19f, isBlocked ? UiTokens.DANGER : UiTokens.INFO, true);
+        TextView lbl = UiTokens.monoLabel(ctx, label, 10.5f, UiTokens.TEXT_SECONDARY, false);
         card.addView(val, UiTokens.matchWrap(0));
         card.addView(lbl, UiTokens.matchWrap(UiTokens.dp(ctx, 2)));
         if (isBlocked) blockedValue = val;
@@ -169,18 +180,20 @@ public final class ShieldTabView extends ScrollView {
         Set<String> prot = BlockRules.getProtectedApps(ctx);
 
         if (paused) {
+            statusOrb.setState(StatusOrbView.STATE_PAUSED);
             statusPill.setText("PAUSED");
             statusPill.setTextColor(UiTokens.WARNING);
-            statusPill.setBackground(UiTokens.rounded(ctx, UiTokens.WARNING_DIM, 0, 8));
+            statusPill.setBackground(UiTokens.dashed(ctx, UiTokens.WARNING_DIM, UiTokens.WARNING, 20));
             heroTitle.setText("Paused for Bank / Gov App");
             heroSub.setText("VPN temporarily suspended while using " + MuteAdsVpnService.getPausedReasonApp() + ".");
             masterBtn.setText("Resume Now");
-            masterBtn.setTextColor(UiTokens.BG_PRIMARY);
-            masterBtn.setBackground(UiTokens.rounded(ctx, UiTokens.WARNING, 0, 10));
+            masterBtn.setTextColor(UiTokens.IVORY_INK);
+            masterBtn.setBackground(UiTokens.rounded(ctx, UiTokens.WARNING, 0, 22));
         } else if (running) {
+            statusOrb.setState(StatusOrbView.STATE_ACTIVE);
             statusPill.setText("ACTIVE");
-            statusPill.setTextColor(UiTokens.ACCENT);
-            statusPill.setBackground(UiTokens.rounded(ctx, UiTokens.ACCENT_DIM, 0, 8));
+            statusPill.setTextColor(UiTokens.MINT_ACTIVE);
+            statusPill.setBackground(UiTokens.dashed(ctx, UiTokens.MINT_DIM, UiTokens.MINT_ACTIVE, 20));
             heroTitle.setText("Ad Protection Active");
             heroSub.setText(allMode
                 ? "Filtering all user apps (calls, banks & gov apps excluded)."
@@ -188,18 +201,19 @@ public final class ShieldTabView extends ScrollView {
                   + ". Phone calls & banking apps bypass VPN.");
             masterBtn.setText("Stop All Protection");
             masterBtn.setTextColor(UiTokens.DANGER);
-            masterBtn.setBackground(UiTokens.rounded(ctx, UiTokens.DANGER_DIM, UiTokens.DANGER, 10));
+            masterBtn.setBackground(UiTokens.rounded(ctx, UiTokens.DANGER_DIM, UiTokens.DANGER, 22));
         } else {
+            statusOrb.setState(StatusOrbView.STATE_STOPPED);
             statusPill.setText("STOPPED");
             statusPill.setTextColor(UiTokens.DANGER);
-            statusPill.setBackground(UiTokens.rounded(ctx, UiTokens.DANGER_DIM, 0, 8));
+            statusPill.setBackground(UiTokens.dashed(ctx, UiTokens.DANGER_DIM, UiTokens.DANGER, 20));
             heroTitle.setText("Ad Protection Stopped");
             heroSub.setText(managed.isEmpty()
                 ? "Tap + Add App to select an app to protect. Idle uses 0% VPN RAM."
                 : managed.size() + " app(s) added • tap Start to enable ad blocking.");
             masterBtn.setText("Start Ad Protection");
-            masterBtn.setTextColor(UiTokens.BG_PRIMARY);
-            masterBtn.setBackground(UiTokens.rounded(ctx, UiTokens.ACCENT, 0, 10));
+            masterBtn.setTextColor(UiTokens.IVORY_INK);
+            masterBtn.setBackground(UiTokens.rounded(ctx, UiTokens.ACCENT, 0, 22));
         }
 
         blockedValue.setText(String.valueOf(MuteAdsVpnService.blockedCount.get()));
@@ -259,8 +273,8 @@ public final class ShieldTabView extends ScrollView {
             : " • " + pkg);
 
         mid.addView(UiTokens.singleLine(ctx, name, 13.5f, UiTokens.TEXT_PRIMARY, true));
-        mid.addView(UiTokens.singleLine(ctx, statLine, 10.5f,
-            (appProtected && vpnRunning) ? UiTokens.ACCENT : UiTokens.TEXT_MUTED, false));
+        mid.addView(UiTokens.monoLabel(ctx, statLine, 10f,
+            (appProtected && vpnRunning) ? UiTokens.MINT_ACTIVE : UiTokens.TEXT_MUTED, false));
         LinearLayout.LayoutParams midLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         midLp.rightMargin = UiTokens.dp(ctx, 8);
         row.addView(mid, midLp);
@@ -268,7 +282,7 @@ public final class ShieldTabView extends ScrollView {
         boolean activeNow = appProtected && vpnRunning;
         TextView actBtn = activeNow
             ? UiTokens.pillButton(ctx, "Stop", UiTokens.DANGER, UiTokens.DANGER_DIM, UiTokens.DANGER)
-            : UiTokens.pillButton(ctx, "Start", UiTokens.BG_PRIMARY, UiTokens.ACCENT, 0);
+            : UiTokens.pillButton(ctx, "Start", UiTokens.IVORY_INK, UiTokens.ACCENT, 0);
         actBtn.setPadding(UiTokens.dp(ctx, 11), UiTokens.dp(ctx, 5), UiTokens.dp(ctx, 11), UiTokens.dp(ctx, 5));
         actBtn.setTextSize(11f);
         actBtn.setOnClickListener(v -> actions.onToggleSingleApp(pkg, !activeNow));

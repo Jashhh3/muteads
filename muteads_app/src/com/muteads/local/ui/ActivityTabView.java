@@ -3,6 +3,7 @@ package com.muteads.local.ui;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Color;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
@@ -41,7 +42,7 @@ public final class ActivityTabView extends ScrollView {
 
     public ActivityTabView(Context ctx) {
         super(ctx);
-        setBackgroundColor(UiTokens.BG_PRIMARY);
+        setBackgroundColor(Color.TRANSPARENT);
 
         container = new LinearLayout(ctx);
         container.setOrientation(LinearLayout.VERTICAL);
@@ -52,7 +53,7 @@ public final class ActivityTabView extends ScrollView {
         hdr.setOrientation(LinearLayout.HORIZONTAL);
         hdr.setGravity(Gravity.CENTER_VERTICAL);
         hdr.addView(
-            UiTokens.singleLine(ctx, "Activity", 19f, UiTokens.TEXT_PRIMARY, true),
+            UiTokens.editorialTitle(ctx, "Activity", 20f, UiTokens.TEXT_PRIMARY),
             new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         );
         TextView clearBtn = UiTokens.pillButton(ctx, "Clear", UiTokens.TEXT_SECONDARY, UiTokens.BG_CARD, UiTokens.BORDER_SUBTLE);
@@ -81,11 +82,11 @@ public final class ActivityTabView extends ScrollView {
             UiTokens.singleLine(ctx, "Live Traffic (10s intervals)", 12.5f, UiTokens.TEXT_PRIMARY, true),
             new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         );
-        blockRateBadge = UiTokens.badge(ctx, "0% blocked", UiTokens.ACCENT, UiTokens.ACCENT_DIM);
+        blockRateBadge = UiTokens.dottedBadge(ctx, "0% blocked", UiTokens.INFO, UiTokens.INFO_DIM, UiTokens.INFO);
         gHdr.addView(blockRateBadge);
         graphCard.addView(gHdr, UiTokens.matchWrap(0));
 
-        graphStatsTv = UiTokens.singleLine(ctx, "0 blocked • 0 allowed", 11f, UiTokens.TEXT_SECONDARY, false);
+        graphStatsTv = UiTokens.monoLabel(ctx, "0 blocked • 0 allowed", 10.5f, UiTokens.TEXT_SECONDARY, false);
         graphCard.addView(graphStatsTv, UiTokens.matchWrap(UiTokens.dp(ctx, 2)));
 
         graphView = new TrafficGraphView(ctx);
@@ -95,7 +96,7 @@ public final class ActivityTabView extends ScrollView {
         legendRow.setOrientation(LinearLayout.HORIZONTAL);
         legendRow.setGravity(Gravity.CENTER_VERTICAL);
         TextView lBlk = UiTokens.badge(ctx, "Blocked Ads", UiTokens.DANGER, UiTokens.DANGER_DIM);
-        TextView lAlw = UiTokens.badge(ctx, "Allowed CDN/API", UiTokens.ACCENT, UiTokens.ACCENT_DIM);
+        TextView lAlw = UiTokens.badge(ctx, "Allowed CDN/API", UiTokens.INFO, UiTokens.INFO_DIM);
         LinearLayout.LayoutParams lLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
@@ -224,15 +225,15 @@ public final class ActivityTabView extends ScrollView {
         TextView pill = UiTokens.badge(
             ctx,
             e.blocked ? "BLOCKED" : "ALLOWED",
-            e.blocked ? UiTokens.DANGER : UiTokens.ACCENT,
-            e.blocked ? UiTokens.DANGER_DIM : UiTokens.ACCENT_DIM
+            e.blocked ? UiTokens.DANGER : UiTokens.INFO,
+            e.blocked ? UiTokens.DANGER_DIM : UiTokens.INFO_DIM
         );
         top.addView(pill);
         row.addView(top, UiTokens.matchWrap(0));
 
         String meta = e.packageName + " • " + e.category + " • " + e.transport
             + " • " + timeFmt.format(new Date(e.timestampMs));
-        row.addView(UiTokens.singleLine(ctx, meta, 10.5f, UiTokens.TEXT_MUTED, false), UiTokens.matchWrap(UiTokens.dp(ctx, 3)));
+        row.addView(UiTokens.monoLabel(ctx, meta, 10f, UiTokens.TEXT_MUTED, false), UiTokens.matchWrap(UiTokens.dp(ctx, 3)));
         return row;
     }
 

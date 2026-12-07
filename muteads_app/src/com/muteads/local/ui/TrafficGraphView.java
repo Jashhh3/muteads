@@ -31,15 +31,16 @@ public final class TrafficGraphView extends View {
         gridPaint.setPathEffect(new DashPathEffect(new float[]{4f * density, 4f * density}, 0f));
 
         labelPaint.setColor(UiTokens.TEXT_MUTED);
-        labelPaint.setTextSize(9.5f * density);
+        labelPaint.setTextSize(9f * density);
+        labelPaint.setTypeface(android.graphics.Typeface.MONOSPACE);
 
-        allowedPaint.setColor(UiTokens.ACCENT);
+        allowedPaint.setColor(UiTokens.INFO);
         allowedPaint.setStyle(Paint.Style.FILL);
 
         blockedPaint.setColor(UiTokens.DANGER);
         blockedPaint.setStyle(Paint.Style.FILL);
 
-        emptyTrackPaint.setColor(UiTokens.BG_CARD_ALT);
+        emptyTrackPaint.setColor(0x55162540);
         emptyTrackPaint.setStyle(Paint.Style.FILL);
     }
 
