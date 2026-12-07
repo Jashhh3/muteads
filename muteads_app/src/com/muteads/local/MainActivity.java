@@ -2,43 +2,55 @@ package com.muteads.local;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.graphics.Color;
 import android.net.VpnService;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.InputType;
-import android.view.ViewGroup;
-import android.widget.Button;
-import android.widget.EditText;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.TextView;
-import java.util.List;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowInsets;
+import android.widget.FrameLayout;
+import android.widget.Toast;
 
+import com.muteads.local.data.AppCatalog;
+import com.muteads.local.ui.ActivityTabView;
+import com.muteads.local.ui.AppsTabView;
+import com.muteads.local.ui.FloatingNavBar;
+import com.muteads.local.ui.OnboardingView;
+import com.muteads.local.ui.RulesTabView;
+import com.muteads.local.ui.ShieldTabView;
+import com.muteads.local.ui.UiTokens;
+
+/** Main shell hosting the 3-step Onboarding Wizard or 4-tab UI with floating pill bottom bar. */
 public class MainActivity extends Activity {
     private static final int REQ_VPN = 42;
+    public static final String EXTRA_TAB = "tab_index";
 
-    private TextView statusText;
-    private TextView statsText;
-    private TextView logText;
-    private EditText targetInput;
-    private EditText rulesInput;
-    private Button toggleBtn;
+    private FrameLayout rootLayout;
+    private FrameLayout tabHost;
+    private FloatingNavBar navBar;
+
+    private ShieldTabView shieldTab;
+    private AppsTabView appsTab;
+    private ActivityTabView activityTab;
+    private RulesTabView rulesTab;
+
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable refresher = new Runnable() {
         @Override
         public void run() {
-            updateUi();
-            handler.postDelayed(this, 1000);
+            refreshVisibleTab();
+            handler.postDelayed(this, 1200);
         }
     };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        buildUi();
+        AppCatalog.loadAllAsync(this, null);
         handleIntent(getIntent());
+        renderRoot();
     }
 
     @Override
@@ -46,126 +58,197 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         handleIntent(intent);
+        renderRoot();
     }
 
     private void handleIntent(Intent intent) {
         if (intent == null) return;
+        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
+            intent.removeExtra("target");
+            intent.removeExtra("blocklist");
+            intent.removeExtra("autostart");
+            return;
+        }
         String target = intent.getStringExtra("target");
         if (target != null && !target.trim().isEmpty()) {
             BlockRules.setTargetPackage(this, target.trim());
-            targetInput.setText(target.trim());
+            intent.removeExtra("target");
         }
         String blocklist = intent.getStringExtra("blocklist");
         if (blocklist != null && !blocklist.trim().isEmpty()) {
             BlockRules.setPatternsText(this, blocklist);
-            rulesInput.setText(BlockRules.getPatternsText(this));
+            intent.removeExtra("blocklist");
         }
         if (intent.getBooleanExtra("autostart", false)) {
-            startMuteAds();
+            intent.removeExtra("autostart");
+            BlockRules.setOnboardingDone(this, true);
+            startVpnFlow();
         }
     }
 
-    private void buildUi() {
-        ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(Color.parseColor("#0E1412"));
+    private void renderRoot() {
+        if (!BlockRules.isOnboardingDone(this)) {
+            OnboardingView wizard = new OnboardingView(this, new OnboardingView.Callback() {
+                @Override
+                public void onRequestVpnPermissionAndFinish() {
+                    BlockRules.setOnboardingDone(MainActivity.this, true);
+                    renderMainShell();
+                    startVpnFlow();
+                }
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(18);
-        root.setPadding(pad, dp(42), pad, pad);
-
-        TextView title = new TextView(this);
-        title.setText("MuteAds");
-        title.setTextSize(24);
-        title.setTextColor(Color.parseColor("#E6F4EE"));
-        root.addView(title);
-
-        statusText = new TextView(this);
-        statusText.setTextSize(15);
-        statusText.setPadding(0, dp(6), 0, dp(6));
-        root.addView(statusText);
-
-        statsText = new TextView(this);
-        statsText.setTextSize(14);
-        statsText.setTextColor(Color.parseColor("#A3B8B0"));
-        statsText.setPadding(0, 0, 0, dp(14));
-        root.addView(statsText);
-
-        toggleBtn = new Button(this);
-        toggleBtn.setOnClickListener(v -> {
-            if (MuteAdsVpnService.isRunning.get()) {
-                stopMuteAds();
-            } else {
-                startMuteAds();
-            }
-        });
-        root.addView(toggleBtn);
-
-        TextView targetLabel = new TextView(this);
-        targetLabel.setText("Target App Packages (comma-separated, or * for all)");
-        targetLabel.setTextColor(Color.parseColor("#C2D4CD"));
-        targetLabel.setPadding(0, dp(18), 0, dp(4));
-        root.addView(targetLabel);
-
-        targetInput = new EditText(this);
-        targetInput.setText(BlockRules.getTargetPackage(this));
-        targetInput.setTextColor(Color.WHITE);
-        targetInput.setBackgroundColor(Color.parseColor("#18221F"));
-        targetInput.setPadding(dp(10), dp(10), dp(10), dp(10));
-        targetInput.setSingleLine(true);
-        root.addView(targetInput);
-
-        TextView rulesLabel = new TextView(this);
-        rulesLabel.setText("Blocked Ad Domains (one per line)");
-        rulesLabel.setTextColor(Color.parseColor("#C2D4CD"));
-        rulesLabel.setPadding(0, dp(14), 0, dp(4));
-        root.addView(rulesLabel);
-
-        rulesInput = new EditText(this);
-        rulesInput.setText(BlockRules.getPatternsText(this));
-        rulesInput.setTextColor(Color.WHITE);
-        rulesInput.setBackgroundColor(Color.parseColor("#18221F"));
-        rulesInput.setPadding(dp(10), dp(10), dp(10), dp(10));
-        rulesInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        rulesInput.setMinLines(5);
-        rulesInput.setMaxLines(8);
-        root.addView(rulesInput);
-
-        Button saveBtn = new Button(this);
-        saveBtn.setText("Save Rules");
-        saveBtn.setOnClickListener(v -> {
-            BlockRules.setTargetPackage(this, targetInput.getText().toString());
-            BlockRules.setPatternsText(this, rulesInput.getText().toString());
-            if (MuteAdsVpnService.isRunning.get()) {
-                startMuteAds();
-            }
-        });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        );
-        lp.topMargin = dp(8);
-        root.addView(saveBtn, lp);
-
-        TextView logLabel = new TextView(this);
-        logLabel.setText("Recent Filter Activity");
-        logLabel.setTextColor(Color.parseColor("#C2D4CD"));
-        logLabel.setPadding(0, dp(16), 0, dp(4));
-        root.addView(logLabel);
-
-        logText = new TextView(this);
-        logText.setTextSize(12);
-        logText.setTextColor(Color.parseColor("#8FA99F"));
-        logText.setBackgroundColor(Color.parseColor("#111917"));
-        logText.setPadding(dp(10), dp(10), dp(10), dp(10));
-        root.addView(logText);
-
-        scroll.addView(root);
-        setContentView(scroll);
+                @Override
+                public void onSkipOnboarding() {
+                    BlockRules.setOnboardingDone(MainActivity.this, true);
+                    renderMainShell();
+                }
+            });
+            setContentView(wizard);
+            return;
+        }
+        renderMainShell();
     }
 
-    private void startMuteAds() {
-        BlockRules.setTargetPackage(this, targetInput.getText().toString());
-        BlockRules.setPatternsText(this, rulesInput.getText().toString());
+    private void renderMainShell() {
+        rootLayout = new FrameLayout(this);
+        rootLayout.setBackgroundColor(UiTokens.BG_PRIMARY);
+
+        tabHost = new FrameLayout(this);
+        rootLayout.addView(tabHost, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ));
+
+        shieldTab = new ShieldTabView(this, new ShieldTabView.HostActions() {
+            @Override
+            public void onToggleMasterVpn() {
+                if (MuteAdsVpnService.isRunning.get() || MuteAdsVpnService.isPausedForSensitive.get()) {
+                    stopVpnFlow();
+                } else {
+                    if (!BlockRules.isAllAppsMode(MainActivity.this)
+                        && BlockRules.getProtectedApps(MainActivity.this).isEmpty()) {
+                        for (String m : BlockRules.getManagedApps(MainActivity.this)) {
+                            BlockRules.setAppProtected(MainActivity.this, m, true);
+                        }
+                    }
+                    startVpnFlow();
+                }
+            }
+
+            @Override
+            public void onOpenAppsTab() {
+                switchTab(1);
+            }
+
+            @Override
+            public void onToggleSingleApp(String pkg, boolean enable) {
+                BlockRules.setAppProtected(MainActivity.this, pkg, enable);
+                if (enable && !MuteAdsVpnService.isRunning.get()) {
+                    startVpnFlow();
+                } else {
+                    MuteAdsVpnService.syncState(MainActivity.this);
+                    handler.postDelayed(MainActivity.this::refreshAllTabs, 220);
+                }
+                refreshAllTabs();
+            }
+        });
+
+        appsTab = new AppsTabView(this, (pkg, enable) -> {
+            BlockRules.setAppProtected(this, pkg, enable);
+            if (enable && !MuteAdsVpnService.isRunning.get()) {
+                startVpnFlow();
+            } else {
+                MuteAdsVpnService.syncState(this);
+                handler.postDelayed(this::refreshAllTabs, 220);
+            }
+            refreshAllTabs();
+        });
+
+        activityTab = new ActivityTabView(this);
+
+        rulesTab = new RulesTabView(this, new RulesTabView.Actions() {
+            @Override
+            public void onRulesUpdated() {
+                refreshAllTabs();
+            }
+
+            @Override
+            public void onRerunOnboarding() {
+                BlockRules.setOnboardingDone(MainActivity.this, false);
+                renderRoot();
+            }
+        });
+
+        navBar = new FloatingNavBar(this);
+        navBar.setOnTabSelectedListener(this::switchTab);
+
+        FrameLayout.LayoutParams navLp = new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT
+        );
+        navLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        int side = UiTokens.dp(this, 14);
+        navLp.leftMargin = side;
+        navLp.rightMargin = side;
+        navLp.bottomMargin = UiTokens.dp(this, 10);
+        navBar.setOnApplyWindowInsetsListener((v, insets) -> {
+            int bottom = 0;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                bottom = insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
+            } else {
+                bottom = insets.getSystemWindowInsetBottom();
+            }
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) v.getLayoutParams();
+            lp.bottomMargin = bottom + UiTokens.dp(this, 10);
+            v.setLayoutParams(lp);
+            return insets;
+        });
+
+        rootLayout.addView(navBar, navLp);
+        setContentView(rootLayout);
+        navBar.requestApplyInsets();
+
+        int initialTab = getIntent() != null ? getIntent().getIntExtra(EXTRA_TAB, 0) : 0;
+        switchTab(initialTab);
+    }
+
+    private void switchTab(int index) {
+        if (tabHost == null || navBar == null) return;
+        navBar.setSelectedTab(index);
+        tabHost.removeAllViews();
+        View target;
+        switch (index) {
+            case 1: target = appsTab; break;
+            case 2: target = activityTab; break;
+            case 3: target = rulesTab; break;
+            default: target = shieldTab; break;
+        }
+        tabHost.addView(target, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ));
+        refreshVisibleTab();
+    }
+
+    private void refreshVisibleTab() {
+        if (navBar == null) return;
+        switch (navBar.getSelectedTab()) {
+            case 0: if (shieldTab != null) shieldTab.refresh(); break;
+            case 1: if (appsTab != null) appsTab.refresh(); break;
+            case 2: if (activityTab != null) activityTab.refresh(); break;
+            case 3: if (rulesTab != null) rulesTab.refresh(); break;
+        }
+    }
+
+    private void refreshAllTabs() {
+        if (shieldTab != null) shieldTab.refresh();
+        if (appsTab != null) appsTab.refresh();
+        if (activityTab != null) activityTab.refresh();
+        if (rulesTab != null) rulesTab.refresh();
+    }
+
+    private void startVpnFlow() {
+        if (!BlockRules.isAllAppsMode(this) && BlockRules.getProtectedApps(this).isEmpty()) {
+            Toast.makeText(this, "Add an app first using + Add App", Toast.LENGTH_SHORT).show();
+            switchTab(1);
+            return;
+        }
         Intent prep = VpnService.prepare(this);
         if (prep != null) {
             startActivityForResult(prep, REQ_VPN);
@@ -174,11 +257,12 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void stopMuteAds() {
+    private void stopVpnFlow() {
         Intent i = new Intent(this, MuteAdsVpnService.class);
         i.setAction(MuteAdsVpnService.ACTION_STOP);
         startService(i);
-        updateUi();
+        handler.postDelayed(this::refreshAllTabs, 220);
+        refreshAllTabs();
     }
 
     @Override
@@ -187,37 +271,15 @@ public class MainActivity extends Activity {
         if (requestCode == REQ_VPN && resultCode == RESULT_OK) {
             Intent i = new Intent(this, MuteAdsVpnService.class);
             i.setAction(MuteAdsVpnService.ACTION_START);
-            i.putExtra(MuteAdsVpnService.EXTRA_TARGET, BlockRules.getTargetPackage(this));
             startForegroundService(i);
-            updateUi();
+            handler.postDelayed(this::refreshAllTabs, 300);
         }
-    }
-
-    private void updateUi() {
-        boolean running = MuteAdsVpnService.isRunning.get();
-        statusText.setText(running
-            ? "Status: ACTIVE (" + MuteAdsVpnService.getActiveTarget() + ")"
-            : "Status: STOPPED");
-        statusText.setTextColor(running ? Color.parseColor("#34D399") : Color.parseColor("#F87171"));
-        toggleBtn.setText(running ? "Stop Ad Protection" : "Start Ad Protection");
-        statsText.setText("Blocked: " + MuteAdsVpnService.blockedCount.get()
-            + "   Allowed: " + MuteAdsVpnService.allowedCount.get());
-        List<String> evts = MuteAdsVpnService.getRecentEvents();
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < Math.min(evts.size(), 18); i++) {
-            if (i > 0) sb.append('\n');
-            sb.append(evts.get(i));
-        }
-        logText.setText(sb.length() == 0 ? "No requests captured yet." : sb.toString());
-    }
-
-    private int dp(int v) {
-        return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        refreshAllTabs();
         handler.post(refresher);
     }
 
@@ -225,5 +287,28 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         handler.removeCallbacks(refresher);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (!isChangingConfigurations()) {
+            AppCatalog.trimMemory();
+        }
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_UI_HIDDEN) {
+            AppCatalog.trimMemory();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        handler.removeCallbacksAndMessages(null);
+        AppCatalog.trimMemory();
+        super.onDestroy();
     }
 }

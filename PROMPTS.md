@@ -30,7 +30,7 @@ Execute the `android-adblock` skill pipeline step by step:
 
 4. **Apply the Safest Effective Core Blocking Layer**:
    - **If no anti-adblock / integrity conflicts exist**: apply Tier 1 (Android Private DNS `dns.adguard-dns.com`).
-   - **If anti-adblock probing or Pairip/Play Integrity exists**: revert Private DNS, build `muteads_app` (`muteads_app/build_apk.ps1` or `.sh`), install `muteads.apk`, and start per-app `MuteAds` (`com.muteads.local`) targeting `<pkg>` (comma-separated for multiple apps, keeping calls/other apps outside the VPN) with all discovered ad/tracker domains blocked while keeping app APIs and video CDNs allowed.
+   - **If anti-adblock probing or Pairip/Play Integrity exists**: revert Private DNS, build `muteads_app` (`muteads_app/build_apk.ps1` or `.sh`), install `muteads.apk`, and enable per-app `MuteAds` (`com.muteads.local`) targeting `<pkg>` — either via the `+ Add App` / `AppDetailActivity` UI (**Start Ad Protection**) or `am start -n com.muteads.local/.MainActivity --es target <pkg> --ez autostart true` (keeping Banking, UPI, Government, and Dialer/call apps automatically excluded/safe) with all discovered ad/tracker domains blocked while keeping app APIs and video CDNs allowed.
 
 5. **End-to-End ARTEMIS Verification**:
    - Re-launch `<APP_NAME_OR_PACKAGE>` and verify with screenshots, UI hierarchy, and `logcat` for at least 60 seconds across core flows (including opening links and streaming video) that:

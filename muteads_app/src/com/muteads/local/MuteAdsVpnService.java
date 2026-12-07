@@ -4,13 +4,21 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
+import android.net.ConnectivityManager;
 import android.net.ProxyInfo;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.ParcelFileDescriptor;
+import android.system.OsConstants;
 import android.util.Log;
+
+import com.muteads.local.data.AppCatalog;
+import com.muteads.local.data.AppSafetyClassifier;
+import com.muteads.local.data.TrackerStore;
 
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
@@ -23,11 +31,14 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -38,65 +49,156 @@ public class MuteAdsVpnService extends VpnService {
 
     public static final String ACTION_START = "com.muteads.local.START";
     public static final String ACTION_STOP = "com.muteads.local.STOP";
+    public static final String ACTION_RELOAD = "com.muteads.local.RELOAD";
+    public static final String ACTION_PAUSE_SENSITIVE = "com.muteads.local.PAUSE_SENSITIVE";
+    public static final String ACTION_RESUME_SENSITIVE = "com.muteads.local.RESUME_SENSITIVE";
     public static final String EXTRA_TARGET = "target_pkg";
+    public static final String EXTRA_APP_NAME = "sensitive_app_name";
 
     public static final AtomicBoolean isRunning = new AtomicBoolean(false);
+    public static final AtomicBoolean isPausedForSensitive = new AtomicBoolean(false);
     public static final AtomicInteger blockedCount = new AtomicInteger(0);
     public static final AtomicInteger allowedCount = new AtomicInteger(0);
-    private static final ArrayDeque<String> recentEvents = new ArrayDeque<>();
-    private static String activeTarget = BlockRules.DEFAULT_TARGET;
+    private static volatile String activeTarget = "";
+    private static volatile String pausedReasonApp = "";
 
     private ParcelFileDescriptor vpnInterface;
     private ServerSocket proxyServer;
     private TunForwarder tunForwarder;
     private ExecutorService proxyExecutor;
+    private ConnectivityManager cm;
     private volatile List<String> patterns = new ArrayList<>();
+    private volatile Set<String> allowSet = new LinkedHashSet<>();
+    private volatile Set<String> protectedSnapshot = new LinkedHashSet<>();
 
-    public static void recordBlocked(String host) {
+    public static void recordBlocked(String pkg, String host, String transport) {
         blockedCount.incrementAndGet();
-        addEvent("BLOCK " + host);
-        Log.i(TAG, "BLOCK " + host);
+        TrackerStore.record(pkg, host, true, transport);
+        Log.i(TAG, "BLOCK [" + pkg + "] " + host);
     }
 
-    public static void recordAllowed(String host) {
+    public static void recordAllowed(String pkg, String host, String transport) {
         allowedCount.incrementAndGet();
-        addEvent("ALLOW " + host);
-        Log.i(TAG, "ALLOW " + host);
+        TrackerStore.record(pkg, host, false, transport);
+        Log.i(TAG, "ALLOW [" + pkg + "] " + host);
     }
 
     public static String getActiveTarget() {
         return activeTarget;
     }
 
-    public static synchronized List<String> getRecentEvents() {
-        return new ArrayList<>(recentEvents);
+    public static String getPausedReasonApp() {
+        return pausedReasonApp;
     }
 
-    private static synchronized void addEvent(String evt) {
-        recentEvents.addFirst(evt);
-        while (recentEvents.size() > 40) {
-            recentEvents.removeLast();
+    /** Called by UI when user enables/disables protection for an individual app or updates rules. */
+    public static void syncState(Context ctx) {
+        boolean allMode = BlockRules.isAllAppsMode(ctx);
+        Set<String> prot = BlockRules.getProtectedApps(ctx);
+        if (!allMode && prot.isEmpty()) {
+            isPausedForSensitive.set(false);
+            pausedReasonApp = "";
+            Intent stop = new Intent(ctx, MuteAdsVpnService.class);
+            stop.setAction(ACTION_STOP);
+            ctx.startService(stop);
+            return;
+        }
+        if (VpnService.prepare(ctx) == null && (isRunning.get() || isPausedForSensitive.get())) {
+            Intent reload = new Intent(ctx, MuteAdsVpnService.class);
+            reload.setAction(ACTION_START);
+            ctx.startForegroundService(reload);
         }
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && ACTION_STOP.equals(intent.getAction())) {
-            stopVpn();
-            stopSelf();
+        cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        String action = intent != null ? intent.getAction() : ACTION_START;
+
+        if (ACTION_STOP.equals(action)) {
+            shutdownCompletely();
             return START_NOT_STICKY;
         }
-        String target = intent != null ? intent.getStringExtra(EXTRA_TARGET) : null;
-        if (target == null || target.trim().isEmpty()) {
-            target = BlockRules.getTargetPackage(this);
-        } else {
-            BlockRules.setTargetPackage(this, target);
+
+        if (ACTION_PAUSE_SENSITIVE.equals(action)) {
+            pausedReasonApp = intent.getStringExtra(EXTRA_APP_NAME);
+            if (pausedReasonApp == null) pausedReasonApp = "Banking / Gov App";
+            isPausedForSensitive.set(true);
+            stopVpn();
+            startForegroundNotification("Paused safely while using " + pausedReasonApp);
+            MuteAdsTileService.refreshTile(this);
+            return START_NOT_STICKY;
         }
-        activeTarget = target.trim();
+
+        if (ACTION_RESUME_SENSITIVE.equals(action)) {
+            isPausedForSensitive.set(false);
+            pausedReasonApp = "";
+        }
+
+        if (intent != null && intent.hasExtra(EXTRA_TARGET)) {
+            String extra = intent.getStringExtra(EXTRA_TARGET);
+            if (extra != null && !extra.trim().isEmpty()) {
+                BlockRules.setTargetPackage(this, extra.trim());
+            }
+        }
+
+        isPausedForSensitive.set(false);
+        pausedReasonApp = "";
         patterns = BlockRules.getPatterns(this);
-        startForegroundNotification("Filtering ads for " + activeTarget);
-        startVpn(activeTarget);
-        return START_STICKY;
+        allowSet = BlockRules.getAllowDomains(this);
+
+        boolean allMode = BlockRules.isAllAppsMode(this);
+        Set<String> prot = BlockRules.getProtectedApps(this);
+        if (!allMode && prot.isEmpty()) {
+            shutdownCompletely();
+            return START_NOT_STICKY;
+        }
+
+        protectedSnapshot = prot;
+        activeTarget = allMode ? "*" : String.join(",", prot);
+        String notifSummary = allMode
+            ? "Protecting all apps (calls, banks & gov bypassed)"
+            : "Protecting " + prot.size() + (prot.size() == 1 ? " app" : " apps");
+        startForegroundNotification(notifSummary);
+
+        if (ACTION_RELOAD.equals(action) && isRunning.get() && tunForwarder != null) {
+            tunForwarder.updateRules(patterns, allowSet);
+            return START_NOT_STICKY;
+        }
+
+        startVpn(allMode, prot);
+        if (BlockRules.isSmartAutoPauseEnabled(this)) {
+            SensitiveAppWatcher.startWatching(getApplicationContext());
+        } else {
+            SensitiveAppWatcher.stopWatching();
+        }
+        MuteAdsTileService.refreshTile(this);
+        return START_NOT_STICKY;
+    }
+
+    private void shutdownCompletely() {
+        isPausedForSensitive.set(false);
+        pausedReasonApp = "";
+        SensitiveAppWatcher.stopWatching();
+        stopVpn();
+        try { stopForeground(true); } catch (Throwable ignored) {}
+        stopSelf();
+        AppCatalog.trimMemory();
+        MuteAdsTileService.refreshTile(this);
+    }
+
+    @Override
+    public void onRevoke() {
+        shutdownCompletely();
+        super.onRevoke();
+    }
+
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        if (!isRunning.get() && !isPausedForSensitive.get()) {
+            shutdownCompletely();
+        }
+        super.onTaskRemoved(rootIntent);
     }
 
     private void startForegroundNotification(String text) {
@@ -115,9 +217,9 @@ public class MuteAdsVpnService extends VpnService {
             ? new Notification.Builder(this, CHANNEL_ID)
             : new Notification.Builder(this);
         Notification notif = nb
-            .setContentTitle("MuteAds Active")
+            .setContentTitle(isPausedForSensitive.get() ? "MuteAds Paused (Bank/Gov Safe)" : "MuteAds Active")
             .setContentText(text)
-            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setSmallIcon(R.drawable.ic_shield)
             .setContentIntent(pi)
             .setOngoing(true)
             .build();
@@ -128,11 +230,9 @@ public class MuteAdsVpnService extends VpnService {
         }
     }
 
-    private synchronized void startVpn(String targetPkg) {
+    private synchronized void startVpn(boolean allMode, Set<String> prot) {
         stopVpn();
         try {
-            // Local HTTP CONNECT proxy: returns HTTP 403 for blocked hosts so OkHttp-based
-            // anti-adblock probers classify blocked probes as INCONCLUSIVE instead of ECONNRESET.
             proxyServer = new ServerSocket(0, 128, InetAddress.getByName("127.0.0.1"));
             int port = proxyServer.getLocalPort();
 
@@ -146,16 +246,20 @@ public class MuteAdsVpnService extends VpnService {
             builder.addDnsServer("8.8.8.8");
             builder.addDnsServer("1.1.1.1");
 
-            if ("*".equals(targetPkg)) {
+            if (allMode) {
                 try {
                     builder.addDisallowedApplication(getPackageName());
                 } catch (Exception ignored) {}
+                // Always exclude Banking, UPI, Government, and Call/Telecom packages in global mode.
+                for (String sensitive : AppSafetyClassifier.getAllSensitivePackages(this)) {
+                    try {
+                        builder.addDisallowedApplication(sensitive);
+                    } catch (Exception ignored) {}
+                }
             } else {
-                // Allow one or multiple comma/whitespace-separated packages so calls & other apps bypass VPN.
                 int added = 0;
-                for (String part : targetPkg.split("[,;\\s]+")) {
-                    String pkg = part.trim();
-                    if (pkg.isEmpty() || pkg.equals(getPackageName())) continue;
+                for (String pkg : prot) {
+                    if (pkg == null || pkg.isEmpty() || pkg.equals(getPackageName())) continue;
                     try {
                         builder.addAllowedApplication(pkg);
                         added++;
@@ -164,10 +268,10 @@ public class MuteAdsVpnService extends VpnService {
                     }
                 }
                 if (added == 0) {
-                    Log.w(TAG, "No valid target packages added; defaulting to " + BlockRules.DEFAULT_TARGET);
-                    try {
-                        builder.addAllowedApplication(BlockRules.DEFAULT_TARGET);
-                    } catch (Exception ignored) {}
+                    Log.w(TAG, "No valid target packages to filter");
+                    proxyServer.close();
+                    proxyServer = null;
+                    return;
                 }
             }
 
@@ -183,16 +287,49 @@ public class MuteAdsVpnService extends VpnService {
             }
 
             isRunning.set(true);
-            tunForwarder = new TunForwarder(this, vpnInterface, patterns);
+            tunForwarder = new TunForwarder(
+                this, vpnInterface, patterns, allowSet, cm, getPackageManager(), prot
+            );
             tunForwarder.start();
-            proxyExecutor = Executors.newCachedThreadPool();
+            ThreadPoolExecutor pool = new ThreadPoolExecutor(
+                2, 16, 20L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(64),
+                new ThreadPoolExecutor.DiscardOldestPolicy()
+            );
+            pool.allowCoreThreadTimeOut(true);
+            proxyExecutor = pool;
             proxyExecutor.submit(this::acceptLoop);
-            addEvent("ACTIVE port=" + port + " target=" + targetPkg);
-            Log.i(TAG, "MuteAds started (TUN + proxy 127.0.0.1:" + port + ") for " + targetPkg);
+            Log.i(TAG, "MuteAds started (TUN + proxy 127.0.0.1:" + port + ") target=" + activeTarget);
         } catch (Exception e) {
             Log.e(TAG, "Error starting MuteAds", e);
             stopVpn();
         }
+    }
+
+    private String resolveProxyOwner(Socket client) {
+        if (protectedSnapshot.size() == 1) {
+            return protectedSnapshot.iterator().next();
+        }
+        try {
+            if (cm != null && client.getRemoteSocketAddress() instanceof InetSocketAddress
+                && client.getLocalSocketAddress() instanceof InetSocketAddress) {
+                int uid = cm.getConnectionOwnerUid(
+                    OsConstants.IPPROTO_TCP,
+                    (InetSocketAddress) client.getRemoteSocketAddress(),
+                    (InetSocketAddress) client.getLocalSocketAddress()
+                );
+                if (uid > 0) {
+                    PackageManager pm = getPackageManager();
+                    String[] pkgs = pm.getPackagesForUid(uid);
+                    if (pkgs != null && pkgs.length > 0) {
+                        for (String p : pkgs) {
+                            if (protectedSnapshot.contains(p)) return p;
+                        }
+                        return pkgs[0];
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return protectedSnapshot.isEmpty() ? "protected.app" : protectedSnapshot.iterator().next();
     }
 
     private void acceptLoop() {
@@ -217,6 +354,7 @@ public class MuteAdsVpnService extends VpnService {
         Socket remote = null;
         try {
             client.setSoTimeout(30000);
+            String ownerPkg = resolveProxyOwner(client);
             BufferedInputStream in = new BufferedInputStream(client.getInputStream());
             OutputStream out = client.getOutputStream();
 
@@ -263,11 +401,18 @@ public class MuteAdsVpnService extends VpnService {
                 client.close();
                 return;
             }
+            if ("127.0.0.1".equals(host) || "localhost".equalsIgnoreCase(host) || "::1".equals(host)) {
+                out.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    .getBytes(StandardCharsets.US_ASCII));
+                out.flush();
+                client.close();
+                return;
+            }
 
-            if (BlockRules.isBlocked(host, patterns)) {
+            if (BlockRules.isBlocked(host, patterns, allowSet)) {
                 blockedCount.incrementAndGet();
-                addEvent("BLOCK " + host);
-                Log.i(TAG, "PROXY_BLOCK " + host);
+                TrackerStore.record(ownerPkg, host, true, "PROXY_403");
+                Log.i(TAG, "PROXY_BLOCK [" + ownerPkg + "] " + host);
                 out.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                     .getBytes(StandardCharsets.US_ASCII));
                 out.flush();
@@ -276,8 +421,8 @@ public class MuteAdsVpnService extends VpnService {
             }
 
             allowedCount.incrementAndGet();
-            addEvent("ALLOW " + host);
-            Log.i(TAG, "PROXY_ALLOW " + host);
+            TrackerStore.record(ownerPkg, host, false, "PROXY_OK");
+            Log.i(TAG, "PROXY_ALLOW [" + ownerPkg + "] " + host);
 
             remote = new Socket();
             protect(remote);
@@ -382,7 +527,9 @@ public class MuteAdsVpnService extends VpnService {
 
     @Override
     public void onDestroy() {
+        SensitiveAppWatcher.stopWatching();
         stopVpn();
+        MuteAdsTileService.refreshTile(this);
         super.onDestroy();
     }
 }

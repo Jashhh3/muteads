@@ -1,7 +1,10 @@
 package com.muteads.local;
 
+import android.content.pm.PackageManager;
+import android.net.ConnectivityManager;
 import android.net.VpnService;
 import android.os.ParcelFileDescriptor;
+import android.system.OsConstants;
 import android.util.Log;
 
 import java.io.ByteArrayOutputStream;
@@ -21,14 +24,17 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Pure-Java userspace IPv4 + IPv6 UDP and TCP relay for Android VpnService TUN.
- * Preserves full app & CDN connectivity while blocking ad hosts by TLS SNI and HTTP Host.
+ * Attributes connections per app UID and filters ad hosts by TLS SNI and HTTP Host.
  */
 public final class TunForwarder {
     private static final String TAG = "MuteAdsTUN";
@@ -49,19 +55,48 @@ public final class TunForwarder {
     private final ParcelFileDescriptor pfd;
     private final FileInputStream tunIn;
     private final FileOutputStream tunOut;
+    private final ConnectivityManager cm;
+    private final PackageManager pm;
+    private final Set<String> protectedSnapshot;
     private final Object writeLock = new Object();
-    private final ExecutorService executor = Executors.newCachedThreadPool();
+    private final ExecutorService executor = createBoundedPool();
     private final AtomicBoolean running = new AtomicBoolean(true);
     private final Map<String, TcpSession> tcpSessions = new ConcurrentHashMap<>();
     private final Random random = new Random();
     private volatile List<String> patterns;
+    private volatile Set<String> allowSet;
 
-    public TunForwarder(VpnService vpn, ParcelFileDescriptor pfd, List<String> patterns) {
+    private static ExecutorService createBoundedPool() {
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(
+            2, 24, 20L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(128),
+            new ThreadPoolExecutor.DiscardOldestPolicy()
+        );
+        pool.allowCoreThreadTimeOut(true);
+        return pool;
+    }
+
+    public TunForwarder(
+            VpnService vpn,
+            ParcelFileDescriptor pfd,
+            List<String> patterns,
+            Set<String> allowSet,
+            ConnectivityManager cm,
+            PackageManager pm,
+            Set<String> protectedSnapshot) {
         this.vpn = vpn;
         this.pfd = pfd;
         this.patterns = patterns;
+        this.allowSet = allowSet;
+        this.cm = cm;
+        this.pm = pm;
+        this.protectedSnapshot = protectedSnapshot;
         this.tunIn = new FileInputStream(pfd.getFileDescriptor());
         this.tunOut = new FileOutputStream(pfd.getFileDescriptor());
+    }
+
+    public void updateRules(List<String> patterns, Set<String> allowSet) {
+        this.patterns = patterns;
+        this.allowSet = allowSet;
     }
 
     public void start() {
@@ -75,6 +110,33 @@ public final class TunForwarder {
         }
         tcpSessions.clear();
         executor.shutdownNow();
+    }
+
+    private String resolveOwnerPkg(byte[] srcIp, int srcPort, byte[] dstIp, int dstPort) {
+        if (protectedSnapshot != null && protectedSnapshot.size() == 1) {
+            return protectedSnapshot.iterator().next();
+        }
+        if (cm != null && pm != null) {
+            try {
+                InetSocketAddress local = new InetSocketAddress(InetAddress.getByAddress(srcIp), srcPort);
+                InetSocketAddress remote = new InetSocketAddress(InetAddress.getByAddress(dstIp), dstPort);
+                int uid = cm.getConnectionOwnerUid(OsConstants.IPPROTO_TCP, local, remote);
+                if (uid > 0) {
+                    String[] pkgs = pm.getPackagesForUid(uid);
+                    if (pkgs != null && pkgs.length > 0) {
+                        if (protectedSnapshot != null) {
+                            for (String p : pkgs) {
+                                if (protectedSnapshot.contains(p)) return p;
+                            }
+                        }
+                        return pkgs[0];
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+        return (protectedSnapshot != null && !protectedSnapshot.isEmpty())
+            ? protectedSnapshot.iterator().next()
+            : "protected.app";
     }
 
     private void readLoop() {
@@ -189,7 +251,8 @@ public final class TunForwarder {
         if ((flags & FLAG_SYN) != 0 && (flags & FLAG_ACK) == 0) {
             TcpSession existing = tcpSessions.get(key);
             if (existing != null) return;
-            TcpSession session = new TcpSession(key, srcIp, srcPort, dstIp, dstPort, (seq + 1) & 0xFFFFFFFFL);
+            String ownerPkg = resolveOwnerPkg(srcIp, srcPort, dstIp, dstPort);
+            TcpSession session = new TcpSession(key, ownerPkg, srcIp, srcPort, dstIp, dstPort, (seq + 1) & 0xFFFFFFFFL);
             tcpSessions.put(key, session);
             executor.submit(session::connectAndStart);
             return;
@@ -214,6 +277,7 @@ public final class TunForwarder {
 
     private final class TcpSession {
         final String key;
+        final String ownerPkg;
         final byte[] clientIp;
         final int clientPort;
         final byte[] remoteIp;
@@ -228,8 +292,9 @@ public final class TunForwarder {
         ByteArrayOutputStream helloBuf;
         final Object seqLock = new Object();
 
-        TcpSession(String key, byte[] clientIp, int clientPort, byte[] remoteIp, int remotePort, long clientNextSeq) {
+        TcpSession(String key, String ownerPkg, byte[] clientIp, int clientPort, byte[] remoteIp, int remotePort, long clientNextSeq) {
             this.key = key;
+            this.ownerPkg = ownerPkg;
             this.clientIp = clientIp;
             this.clientPort = clientPort;
             this.remoteIp = remoteIp;
@@ -315,14 +380,14 @@ public final class TunForwarder {
                 helloBuf = null;
                 String sni = extractTlsSni(combined);
                 if (sni != null) {
-                    if (BlockRules.isBlocked(sni, patterns)) {
-                        MuteAdsVpnService.recordBlocked(sni);
+                    if (BlockRules.isBlocked(sni, patterns, allowSet)) {
+                        MuteAdsVpnService.recordBlocked(ownerPkg, sni, "TUN_SNI");
                         sendRst();
                         close(true);
                         tcpSessions.remove(key, this);
                         return;
                     } else {
-                        MuteAdsVpnService.recordAllowed(sni);
+                        MuteAdsVpnService.recordAllowed(ownerPkg, sni, "TUN_SNI");
                     }
                 }
                 forwardToRemote(combined);
@@ -333,8 +398,8 @@ public final class TunForwarder {
                 inspected = true;
                 String host = extractHttpHost(data);
                 if (host != null) {
-                    if (BlockRules.isBlocked(host, patterns)) {
-                        MuteAdsVpnService.recordBlocked(host);
+                    if (BlockRules.isBlocked(host, patterns, allowSet)) {
+                        MuteAdsVpnService.recordBlocked(ownerPkg, host, "TUN_HTTP");
                         byte[] resp403 = "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                             .getBytes(StandardCharsets.US_ASCII);
                         synchronized (seqLock) {
@@ -348,7 +413,7 @@ public final class TunForwarder {
                         tcpSessions.remove(key, this);
                         return;
                     } else {
-                        MuteAdsVpnService.recordAllowed(host);
+                        MuteAdsVpnService.recordAllowed(ownerPkg, host, "TUN_HTTP");
                     }
                 }
             }
