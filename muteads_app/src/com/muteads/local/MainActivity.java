@@ -169,27 +169,11 @@ public class MainActivity extends Activity {
 
             @Override
             public void onToggleSingleApp(String pkg, boolean enable) {
-                BlockRules.setAppProtected(MainActivity.this, pkg, enable);
-                if (enable && !MuteAdsVpnService.isRunning.get()) {
-                    startVpnFlow();
-                } else {
-                    MuteAdsVpnService.syncState(MainActivity.this);
-                    handler.postDelayed(MainActivity.this::refreshAllTabs, 220);
-                }
-                refreshAllTabs();
+                toggleSingleApp(pkg, enable);
             }
         });
 
-        appsTab = new AppsTabView(this, (pkg, enable) -> {
-            BlockRules.setAppProtected(this, pkg, enable);
-            if (enable && !MuteAdsVpnService.isRunning.get()) {
-                startVpnFlow();
-            } else {
-                MuteAdsVpnService.syncState(this);
-                handler.postDelayed(this::refreshAllTabs, 220);
-            }
-            refreshAllTabs();
-        });
+        appsTab = new AppsTabView(this, this::toggleSingleApp);
 
         activityTab = new ActivityTabView(this);
 
@@ -289,10 +273,30 @@ public class MainActivity extends Activity {
     }
 
     private void stopVpnFlow() {
+        BlockRules.clearProtectedApps(this);
         Intent i = new Intent(this, MuteAdsVpnService.class);
         i.setAction(MuteAdsVpnService.ACTION_STOP);
         startService(i);
         handler.postDelayed(this::refreshAllTabs, 220);
+        refreshAllTabs();
+    }
+
+    private void toggleSingleApp(String pkg, boolean enable) {
+        boolean vpnActive = MuteAdsVpnService.isRunning.get() || MuteAdsVpnService.isPausedForSensitive.get();
+        if (enable) {
+            if (vpnActive) {
+                BlockRules.setAppProtected(this, pkg, true);
+                MuteAdsVpnService.syncState(this);
+                handler.postDelayed(this::refreshAllTabs, 220);
+            } else {
+                BlockRules.protectOnlyApp(this, pkg);
+                startVpnFlow();
+            }
+        } else {
+            BlockRules.setAppProtected(this, pkg, false);
+            MuteAdsVpnService.syncState(this);
+            handler.postDelayed(this::refreshAllTabs, 220);
+        }
         refreshAllTabs();
     }
 

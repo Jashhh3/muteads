@@ -276,7 +276,12 @@ public class AppDetailActivity extends Activity {
     }
 
     private void startProtectionForApp() {
-        BlockRules.addManagedApp(this, pkg, true);
+        boolean vpnActive = MuteAdsVpnService.isRunning.get() || MuteAdsVpnService.isPausedForSensitive.get();
+        if (vpnActive) {
+            BlockRules.addManagedApp(this, pkg, true);
+        } else {
+            BlockRules.protectOnlyApp(this, pkg);
+        }
         Intent prep = VpnService.prepare(this);
         if (prep != null) {
             startActivityForResult(prep, REQ_VPN);

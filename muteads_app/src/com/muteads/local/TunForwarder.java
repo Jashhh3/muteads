@@ -26,8 +26,12 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -42,6 +46,7 @@ public final class TunForwarder {
     private static final int MAX_TCP_PAYLOAD = 1340;
     private static final int MAX_CLIENT_HELLO_BUF = 8192;
 
+    private static final int PROTO_ICMP = 1;
     private static final int PROTO_TCP = 6;
     private static final int PROTO_UDP = 17;
 
@@ -59,17 +64,38 @@ public final class TunForwarder {
     private final PackageManager pm;
     private final Set<String> protectedSnapshot;
     private final Object writeLock = new Object();
-    private final ExecutorService executor = createBoundedPool();
+    private final ExecutorService readerExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService tcpExecutor = createTcpPool();
+    private final ExecutorService writerExecutor = createWriterPool();
+    private final ExecutorService udpExecutor = createUdpPool();
     private final AtomicBoolean running = new AtomicBoolean(true);
     private final Map<String, TcpSession> tcpSessions = new ConcurrentHashMap<>();
     private final Random random = new Random();
     private volatile List<String> patterns;
     private volatile Set<String> allowSet;
 
-    private static ExecutorService createBoundedPool() {
+    private static ExecutorService createTcpPool() {
         ThreadPoolExecutor pool = new ThreadPoolExecutor(
-            2, 24, 20L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(128),
-            new ThreadPoolExecutor.DiscardOldestPolicy()
+            2, 96, 20L, TimeUnit.SECONDS, new SynchronousQueue<>(),
+            new ThreadPoolExecutor.AbortPolicy()
+        );
+        pool.allowCoreThreadTimeOut(true);
+        return pool;
+    }
+
+    private static ExecutorService createWriterPool() {
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(
+            2, 96, 20L, TimeUnit.SECONDS, new SynchronousQueue<>(),
+            new ThreadPoolExecutor.AbortPolicy()
+        );
+        pool.allowCoreThreadTimeOut(true);
+        return pool;
+    }
+
+    private static ExecutorService createUdpPool() {
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(
+            2, 24, 15L, TimeUnit.SECONDS, new SynchronousQueue<>(),
+            new ThreadPoolExecutor.DiscardPolicy()
         );
         pool.allowCoreThreadTimeOut(true);
         return pool;
@@ -100,7 +126,7 @@ public final class TunForwarder {
     }
 
     public void start() {
-        executor.submit(this::readLoop);
+        readerExecutor.submit(this::readLoop);
     }
 
     public void stop() {
@@ -109,10 +135,13 @@ public final class TunForwarder {
             s.close(false);
         }
         tcpSessions.clear();
-        executor.shutdownNow();
+        readerExecutor.shutdownNow();
+        tcpExecutor.shutdownNow();
+        writerExecutor.shutdownNow();
+        udpExecutor.shutdownNow();
     }
 
-    private String resolveOwnerPkg(byte[] srcIp, int srcPort, byte[] dstIp, int dstPort) {
+    private String resolveOwnerPkg(int proto, byte[] srcIp, int srcPort, byte[] dstIp, int dstPort) {
         if (protectedSnapshot != null && protectedSnapshot.size() == 1) {
             return protectedSnapshot.iterator().next();
         }
@@ -120,7 +149,7 @@ public final class TunForwarder {
             try {
                 InetSocketAddress local = new InetSocketAddress(InetAddress.getByAddress(srcIp), srcPort);
                 InetSocketAddress remote = new InetSocketAddress(InetAddress.getByAddress(dstIp), dstPort);
-                int uid = cm.getConnectionOwnerUid(OsConstants.IPPROTO_TCP, local, remote);
+                int uid = cm.getConnectionOwnerUid(proto, local, remote);
                 if (uid > 0) {
                     String[] pkgs = pm.getPackagesForUid(uid);
                     if (pkgs != null && pkgs.length > 0) {
@@ -205,32 +234,67 @@ public final class TunForwarder {
         int payloadLen = Math.min(udpLen - 8, totalLen - payloadOff);
         if (payloadLen <= 0 || payloadLen > MTU) return;
 
+        // Immediately reject QUIC (UDP 443) and HTTP/UDP (80) so Chromium/OkHttp/ExoPlayer fall back to TCP in <1ms
+        // instead of stalling the UDP worker pool on 5s receive timeouts.
+        if (dstPort == 443 || dstPort == 80) {
+            if (srcIp.length == 4 && dstIp.length == 4) {
+                byte[] icmp = buildIcmpv4PortUnreachable(srcIp, dstIp, pkt, off);
+                if (icmp != null) writePacket(icmp);
+            }
+            return;
+        }
+
+        final InetAddress dstAddr;
+        try {
+            dstAddr = InetAddress.getByAddress(dstIp);
+        } catch (Exception e) {
+            return;
+        }
+        if (dstAddr.isAnyLocalAddress() || dstAddr.isLoopbackAddress()
+            || dstAddr.isLinkLocalAddress() || dstAddr.isMulticastAddress()) {
+            return;
+        }
+
         final byte[] payload = Arrays.copyOfRange(pkt, payloadOff, payloadOff + payloadLen);
 
-        executor.submit(() -> {
-            DatagramSocket ds = null;
-            try {
-                InetAddress dstAddr = InetAddress.getByAddress(dstIp);
-                if (dstAddr.isAnyLocalAddress() || dstAddr.isLoopbackAddress()
-                    || dstAddr.isLinkLocalAddress() || dstAddr.isMulticastAddress()) {
-                    return;
+        if (dstPort == 53) {
+            String qname = extractDnsQueryName(payload);
+            if (qname != null && BlockRules.isBlocked(qname, patterns, allowSet)) {
+                byte[] nxResp = buildDnsNxdomainResponse(payload);
+                if (nxResp != null) {
+                    writePacket(buildUdpPacket(dstIp, dstPort, srcIp, srcPort, nxResp));
                 }
-                ds = new DatagramSocket();
-                vpn.protect(ds);
-                ds.setSoTimeout(5000);
-                ds.send(new DatagramPacket(payload, payload.length, dstAddr, dstPort));
-
-                byte[] rx = new byte[MTU];
-                DatagramPacket resp = new DatagramPacket(rx, rx.length);
-                ds.receive(resp);
-                byte[] replyPayload = Arrays.copyOf(resp.getData(), resp.getLength());
-                byte[] replyPkt = buildUdpPacket(dstIp, dstPort, srcIp, srcPort, replyPayload);
-                writePacket(replyPkt);
-            } catch (Exception ignored) {
-            } finally {
-                if (ds != null) ds.close();
+                try {
+                    udpExecutor.execute(() -> {
+                        String owner = resolveOwnerPkg(OsConstants.IPPROTO_UDP, srcIp, srcPort, dstIp, dstPort);
+                        MuteAdsVpnService.recordBlocked(owner, qname, "TUN_DNS");
+                    });
+                } catch (RejectedExecutionException ignored) {}
+                return;
             }
-        });
+        }
+
+        try {
+            udpExecutor.execute(() -> {
+                DatagramSocket ds = null;
+                try {
+                    ds = new DatagramSocket();
+                    vpn.protect(ds);
+                    ds.setSoTimeout(dstPort == 53 ? 2500 : 3000);
+                    ds.send(new DatagramPacket(payload, payload.length, dstAddr, dstPort));
+
+                    byte[] rx = new byte[MTU];
+                    DatagramPacket resp = new DatagramPacket(rx, rx.length);
+                    ds.receive(resp);
+                    byte[] replyPayload = Arrays.copyOf(resp.getData(), resp.getLength());
+                    byte[] replyPkt = buildUdpPacket(dstIp, dstPort, srcIp, srcPort, replyPayload);
+                    writePacket(replyPkt);
+                } catch (Exception ignored) {
+                } finally {
+                    if (ds != null) ds.close();
+                }
+            });
+        } catch (RejectedExecutionException ignored) {}
     }
 
     private void handleTcp(byte[] pkt, int off, int totalLen, byte[] srcIp, byte[] dstIp) {
@@ -254,21 +318,40 @@ public final class TunForwarder {
         }
 
         if ((flags & FLAG_SYN) != 0 && (flags & FLAG_ACK) == 0) {
-            if (dstPort < 1 || dstPort > 65535 || tcpSessions.size() >= 256) return;
+            if (dstPort < 1 || dstPort > 65535) return;
             TcpSession existing = tcpSessions.get(key);
-            if (existing != null) return;
-            String ownerPkg = resolveOwnerPkg(srcIp, srcPort, dstIp, dstPort);
-            TcpSession session = new TcpSession(key, ownerPkg, srcIp, srcPort, dstIp, dstPort, (seq + 1) & 0xFFFFFFFFL);
+            if (existing != null && !existing.closed) {
+                existing.resendSynAckIfReady();
+                return;
+            }
+            if (tcpSessions.size() >= 384) {
+                writePacket(buildTcpPacket(dstIp, dstPort, srcIp, srcPort, 0,
+                    (seq + 1) & 0xFFFFFFFFL, FLAG_RST | FLAG_ACK, null, false));
+                return;
+            }
+            TcpSession session = new TcpSession(key, srcIp, srcPort, dstIp, dstPort, (seq + 1) & 0xFFFFFFFFL);
             tcpSessions.put(key, session);
-            executor.submit(session::connectAndStart);
+            try {
+                tcpExecutor.execute(session::connectAndStart);
+            } catch (RejectedExecutionException rej) {
+                tcpSessions.remove(key, session);
+                session.sendRst();
+                session.close(true);
+            }
             return;
         }
 
         TcpSession session = tcpSessions.get(key);
         if (session == null) {
-            long rstSeq = (flags & FLAG_ACK) != 0 ? ack : 0;
-            writePacket(buildTcpPacket(dstIp, dstPort, srcIp, srcPort, rstSeq,
-                (seq + Math.max(1, payloadLen)) & 0xFFFFFFFFL, FLAG_RST | FLAG_ACK, null, false));
+            if ((flags & FLAG_FIN) != 0) {
+                long ackSeq = (flags & FLAG_ACK) != 0 ? ack : 0;
+                writePacket(buildTcpPacket(dstIp, dstPort, srcIp, srcPort, ackSeq,
+                    (seq + Math.max(1, payloadLen + 1)) & 0xFFFFFFFFL, FLAG_ACK, null, false));
+            } else {
+                long rstSeq = (flags & FLAG_ACK) != 0 ? ack : 0;
+                writePacket(buildTcpPacket(dstIp, dstPort, srcIp, srcPort, rstSeq,
+                    (seq + Math.max(1, payloadLen)) & 0xFFFFFFFFL, FLAG_RST | FLAG_ACK, null, false));
+            }
             return;
         }
 
@@ -283,24 +366,28 @@ public final class TunForwarder {
 
     private final class TcpSession {
         final String key;
-        final String ownerPkg;
         final byte[] clientIp;
         final int clientPort;
         final byte[] remoteIp;
         final int remotePort;
+        volatile String ownerPkg = "protected.app";
         long clientNextSeq;
         long serverSeq;
         volatile Socket socket;
         volatile OutputStream sockOut;
+        volatile boolean connected = false;
+        volatile boolean synAckSent = false;
         volatile boolean closed = false;
         volatile boolean suppressErrLog = false;
+        volatile boolean clientFinPending = false;
         boolean inspected = false;
         ByteArrayOutputStream helloBuf;
         final Object seqLock = new Object();
+        final ConcurrentLinkedQueue<byte[]> outboundQueue = new ConcurrentLinkedQueue<>();
+        final AtomicBoolean draining = new AtomicBoolean(false);
 
-        TcpSession(String key, String ownerPkg, byte[] clientIp, int clientPort, byte[] remoteIp, int remotePort, long clientNextSeq) {
+        TcpSession(String key, byte[] clientIp, int clientPort, byte[] remoteIp, int remotePort, long clientNextSeq) {
             this.key = key;
-            this.ownerPkg = ownerPkg;
             this.clientIp = clientIp;
             this.clientPort = clientPort;
             this.remoteIp = remoteIp;
@@ -309,8 +396,18 @@ public final class TunForwarder {
             this.serverSeq = (random.nextInt() & 0x7FFFFFFFL) + 1000;
         }
 
+        void resendSynAckIfReady() {
+            if (!synAckSent || closed) return;
+            synchronized (seqLock) {
+                long synSeq = (serverSeq - 1) & 0xFFFFFFFFL;
+                writePacket(buildTcpPacket(remoteIp, remotePort, clientIp, clientPort,
+                    synSeq, clientNextSeq, FLAG_SYN | FLAG_ACK, null, true));
+            }
+        }
+
         void connectAndStart() {
             try {
+                ownerPkg = resolveOwnerPkg(OsConstants.IPPROTO_TCP, clientIp, clientPort, remoteIp, remotePort);
                 InetAddress dstAddr = InetAddress.getByAddress(remoteIp);
                 if (dstAddr.isAnyLocalAddress() || dstAddr.isLoopbackAddress()
                     || dstAddr.isLinkLocalAddress() || dstAddr.isMulticastAddress()) {
@@ -320,18 +417,21 @@ public final class TunForwarder {
                 }
                 Socket s = new Socket();
                 vpn.protect(s);
-                s.connect(new InetSocketAddress(dstAddr, remotePort), 12000);
+                s.connect(new InetSocketAddress(dstAddr, remotePort), 6000);
                 s.setSoTimeout(60000);
                 this.socket = s;
                 this.sockOut = s.getOutputStream();
+                this.connected = true;
 
                 long synSeq;
                 synchronized (seqLock) {
                     synSeq = serverSeq;
                     serverSeq = (serverSeq + 1) & 0xFFFFFFFFL;
+                    synAckSent = true;
                 }
                 writePacket(buildTcpPacket(remoteIp, remotePort, clientIp, clientPort,
                     synSeq, clientNextSeq, FLAG_SYN | FLAG_ACK, null, true));
+                scheduleDrain();
 
                 InputStream in = s.getInputStream();
                 byte[] buf = new byte[MAX_TCP_PAYLOAD];
@@ -403,7 +503,7 @@ public final class TunForwarder {
                         MuteAdsVpnService.recordAllowed(ownerPkg, sni, "TUN_SNI");
                     }
                 }
-                forwardToRemote(combined);
+                enqueueToRemote(combined);
                 return;
             }
 
@@ -431,14 +531,48 @@ public final class TunForwarder {
                 }
             }
 
-            forwardToRemote(data);
+            enqueueToRemote(data);
         }
 
-        private void forwardToRemote(byte[] data) {
+        private void enqueueToRemote(byte[] data) {
+            if (closed || data == null || data.length == 0) return;
+            if (outboundQueue.size() >= 256) {
+                sendRst();
+                close(false);
+                tcpSessions.remove(key, this);
+                return;
+            }
+            outboundQueue.offer(data);
+            scheduleDrain();
+        }
+
+        private void scheduleDrain() {
+            if (!connected || closed || sockOut == null) return;
+            if (draining.compareAndSet(false, true)) {
+                try {
+                    writerExecutor.execute(this::drainOutbound);
+                } catch (RejectedExecutionException rej) {
+                    draining.set(false);
+                }
+            }
+        }
+
+        private void drainOutbound() {
             try {
                 OutputStream out = sockOut;
-                if (out != null) {
-                    out.write(data);
+                if (out == null || closed) return;
+                byte[] chunk;
+                while (!closed && (chunk = outboundQueue.poll()) != null) {
+                    out.write(chunk);
+                }
+                if (!closed && clientFinPending) {
+                    clientFinPending = false;
+                    out.flush();
+                    Socket s = socket;
+                    if (s != null && !s.isClosed()) {
+                        try { s.shutdownOutput(); } catch (IOException ignored) {}
+                    }
+                } else if (!closed) {
                     out.flush();
                 }
             } catch (IOException e) {
@@ -446,6 +580,16 @@ public final class TunForwarder {
                     sendRst();
                     close(false);
                     tcpSessions.remove(key, this);
+                }
+            } finally {
+                draining.set(false);
+                if (!closed && connected && (!outboundQueue.isEmpty() || clientFinPending)
+                    && draining.compareAndSet(false, true)) {
+                    try {
+                        writerExecutor.execute(this::drainOutbound);
+                    } catch (RejectedExecutionException ignored) {
+                        draining.set(false);
+                    }
                 }
             }
         }
@@ -461,11 +605,10 @@ public final class TunForwarder {
                 byte[] leftover = helloBuf.toByteArray();
                 helloBuf = null;
                 inspected = true;
-                forwardToRemote(leftover);
+                if (leftover.length > 0) outboundQueue.offer(leftover);
             }
-            try {
-                if (socket != null) socket.shutdownOutput();
-            } catch (IOException ignored) {}
+            clientFinPending = true;
+            scheduleDrain();
         }
 
         void sendFin() {
@@ -490,6 +633,75 @@ public final class TunForwarder {
             if (socket != null) {
                 try { socket.close(); } catch (IOException ignored) {}
             }
+        }
+    }
+
+    private static String extractDnsQueryName(byte[] dns) {
+        try {
+            if (dns == null || dns.length < 17) return null;
+            if ((dns[2] & 0x80) != 0) return null; // Not a DNS query
+            int qdCount = u16(dns, 4);
+            if (qdCount < 1) return null;
+            int pos = 12;
+            StringBuilder sb = new StringBuilder();
+            while (pos < dns.length) {
+                int labelLen = dns[pos] & 0xFF;
+                pos++;
+                if (labelLen == 0) break;
+                if ((labelLen & 0xC0) != 0 || pos + labelLen > dns.length) return null;
+                if (sb.length() > 0) sb.append('.');
+                sb.append(new String(dns, pos, labelLen, StandardCharsets.US_ASCII));
+                pos += labelLen;
+            }
+            return sb.length() > 0 ? sb.toString().toLowerCase() : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static byte[] buildDnsNxdomainResponse(byte[] query) {
+        try {
+            if (query == null || query.length < 17) return null;
+            int pos = 12;
+            while (pos < query.length) {
+                int labelLen = query[pos] & 0xFF;
+                pos++;
+                if (labelLen == 0) break;
+                if ((labelLen & 0xC0) != 0 || pos + labelLen > query.length) return null;
+                pos += labelLen;
+            }
+            if (pos + 4 > query.length) return null;
+            int respLen = pos + 4;
+            byte[] resp = new byte[respLen];
+            System.arraycopy(query, 0, resp, 0, respLen);
+            resp[2] = (byte) (0x80 | (query[2] & 0x79)); // QR=1, preserve Opcode + RD
+            resp[3] = (byte) 0x83; // RA=1, RCODE=3 (NXDOMAIN)
+            resp[4] = 0; resp[5] = 1; // QDCOUNT=1
+            resp[6] = 0; resp[7] = 0; // ANCOUNT=0
+            resp[8] = 0; resp[9] = 0; // NSCOUNT=0
+            resp[10] = 0; resp[11] = 0; // ARCOUNT=0
+            return resp;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static byte[] buildIcmpv4PortUnreachable(byte[] clientIp, byte[] remoteIp, byte[] origPkt, int udpOff) {
+        try {
+            int copyLen = Math.min(origPkt.length, udpOff + 8);
+            int icmpLen = 8 + copyLen;
+            int totalLen = 20 + icmpLen;
+            byte[] pkt = new byte[totalLen];
+            writeIpHeader(pkt, totalLen, PROTO_ICMP, remoteIp, clientIp);
+            pkt[20] = 3; // Destination Unreachable
+            pkt[21] = 3; // Port Unreachable
+            System.arraycopy(origPkt, 0, pkt, 28, copyLen);
+            int csum = checksum(pkt, 20, icmpLen, 0);
+            pkt[22] = (byte) (csum >> 8);
+            pkt[23] = (byte) csum;
+            return pkt;
+        } catch (Exception e) {
+            return null;
         }
     }
 

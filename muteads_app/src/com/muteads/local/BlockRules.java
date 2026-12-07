@@ -21,6 +21,8 @@ public final class BlockRules {
     private static final String KEY_PROTECTED_CSV = "protected_apps_csv";
     private static final String KEY_MANAGED_INIT = "managed_apps_initialized";
     private static final String KEY_RULES = "block_rules";
+    private static final String KEY_RULES_VER = "block_rules_ver";
+    private static final int RULES_VER_CURRENT = 2;
     private static final String KEY_ALLOW_DOMAINS = "allow_domains"; // legacy StringSet
     private static final String KEY_ALLOW_CSV = "allow_domains_csv";
     private static final String KEY_SAFE_OVERRIDE = "user_safe_apps"; // legacy StringSet
@@ -50,9 +52,21 @@ public final class BlockRules {
         "inmobicdn.net",
         "unity3d.com",
         "vungle.com",
+        "liftoff.io",
+        "liftoff-creatives.io",
         "pangle.io",
+        "pangle-b.io",
         "tiktokpangle",
         "pglstatp.com",
+        "inner-active.mobi",
+        "firwinds.site",
+        "anythinktech.com",
+        "toponad.com",
+        "toponadss.com",
+        "smallyy.com",
+        "biggogo.com",
+        "tworkkk.com",
+        "a0p3.com",
         "mbridge.com",
         "rayjump.com",
         "mtgglobals.com",
@@ -249,6 +263,28 @@ public final class BlockRules {
         saveAppSets(ctx, managed, prot);
     }
 
+    public static synchronized void clearProtectedApps(Context ctx) {
+        Set<String> managed = getManagedApps(ctx);
+        prefs(ctx).edit()
+            .putBoolean(KEY_ALL_APPS_MODE, false)
+            .putBoolean(KEY_MANAGED_INIT, true)
+            .putString(KEY_MANAGED_CSV, String.join(",", managed))
+            .putString(KEY_PROTECTED_CSV, "")
+            .putString(KEY_TARGET, "")
+            .commit();
+    }
+
+    public static synchronized void protectOnlyApp(Context ctx, String pkg) {
+        if (pkg == null || pkg.trim().isEmpty()) return;
+        String clean = pkg.trim();
+        Set<String> managed = getManagedApps(ctx);
+        managed.add(clean);
+        Set<String> prot = new LinkedHashSet<>();
+        prot.add(clean);
+        prefs(ctx).edit().putBoolean(KEY_ALL_APPS_MODE, false).commit();
+        saveAppSets(ctx, managed, prot);
+    }
+
     public static synchronized boolean isAppManaged(Context ctx, String pkg) {
         return getManagedApps(ctx).contains(pkg);
     }
@@ -307,8 +343,12 @@ public final class BlockRules {
     }
 
     public static List<String> getPatterns(Context ctx) {
-        String raw = prefs(ctx).getString(KEY_RULES, null);
+        SharedPreferences sp = prefs(ctx);
+        String raw = sp.getString(KEY_RULES, null);
         if (raw == null || raw.trim().isEmpty()) {
+            if (sp.getInt(KEY_RULES_VER, 0) < RULES_VER_CURRENT) {
+                sp.edit().putInt(KEY_RULES_VER, RULES_VER_CURRENT).apply();
+            }
             return new ArrayList<>(DEFAULT_PATTERNS);
         }
         List<String> out = new ArrayList<>();
@@ -317,6 +357,26 @@ public final class BlockRules {
             if (!trimmed.isEmpty() && !trimmed.startsWith("#")) {
                 out.add(trimmed);
             }
+        }
+        if (sp.getInt(KEY_RULES_VER, 0) < RULES_VER_CURRENT) {
+            Set<String> allow = getAllowDomains(ctx);
+            boolean added = false;
+            for (String def : DEFAULT_PATTERNS) {
+                if (!out.contains(def) && !allow.contains(def)) {
+                    out.add(def);
+                    added = true;
+                }
+            }
+            SharedPreferences.Editor ed = sp.edit().putInt(KEY_RULES_VER, RULES_VER_CURRENT);
+            if (added) {
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < out.size(); i++) {
+                    if (i > 0) sb.append('\n');
+                    sb.append(out.get(i));
+                }
+                ed.putString(KEY_RULES, sb.toString());
+            }
+            ed.apply();
         }
         return out;
     }

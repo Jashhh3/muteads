@@ -26,6 +26,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
@@ -33,12 +34,14 @@ import java.net.Socket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
-import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -73,6 +76,8 @@ public class MuteAdsVpnService extends VpnService {
     private volatile List<String> patterns = new ArrayList<>();
     private volatile Set<String> allowSet = new LinkedHashSet<>();
     private volatile Set<String> protectedSnapshot = new LinkedHashSet<>();
+    private volatile boolean runningAllMode = false;
+    private volatile Thread acceptThread;
 
     public static void recordBlocked(String pkg, String host, String transport) {
         blockedCount.incrementAndGet();
@@ -157,17 +162,18 @@ public class MuteAdsVpnService extends VpnService {
             return START_NOT_STICKY;
         }
 
+        if (ACTION_RELOAD.equals(action) && isRunning.get() && tunForwarder != null
+            && allMode == runningAllMode && prot.equals(protectedSnapshot)) {
+            tunForwarder.updateRules(patterns, allowSet);
+            return START_NOT_STICKY;
+        }
+
         protectedSnapshot = prot;
         activeTarget = allMode ? "*" : String.join(",", prot);
         String notifSummary = allMode
             ? "Protecting all apps (calls, banks & gov bypassed)"
             : "Protecting " + prot.size() + (prot.size() == 1 ? " app" : " apps");
         startForegroundNotification(notifSummary);
-
-        if (ACTION_RELOAD.equals(action) && isRunning.get() && tunForwarder != null) {
-            tunForwarder.updateRules(patterns, allowSet);
-            return START_NOT_STICKY;
-        }
 
         startVpn(allMode, prot);
         if (BlockRules.isSmartAutoPauseEnabled(this)) {
@@ -289,24 +295,28 @@ public class MuteAdsVpnService extends VpnService {
                 return;
             }
 
+            runningAllMode = allMode;
             isRunning.set(true);
             tunForwarder = new TunForwarder(
                 this, vpnInterface, patterns, allowSet, cm, getPackageManager(), prot
             );
             tunForwarder.start();
             ThreadPoolExecutor pool = new ThreadPoolExecutor(
-                2, 16, 20L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(64),
-                new ThreadPoolExecutor.DiscardOldestPolicy()
+                2, 64, 20L, TimeUnit.SECONDS, new SynchronousQueue<>(),
+                new ThreadPoolExecutor.AbortPolicy()
             );
             pool.allowCoreThreadTimeOut(true);
             proxyExecutor = pool;
             ThreadPoolExecutor rPool = new ThreadPoolExecutor(
-                2, 32, 20L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(128),
-                new ThreadPoolExecutor.DiscardOldestPolicy()
+                2, 128, 20L, TimeUnit.SECONDS, new SynchronousQueue<>(),
+                new ThreadPoolExecutor.AbortPolicy()
             );
             rPool.allowCoreThreadTimeOut(true);
             relayExecutor = rPool;
-            proxyExecutor.submit(this::acceptLoop);
+            Thread t = new Thread(this::acceptLoop, "MuteAdsProxyAccept");
+            t.setDaemon(true);
+            acceptThread = t;
+            t.start();
             Log.i(TAG, "MuteAds started (TUN + proxy 127.0.0.1:" + port + ") target=" + activeTarget);
         } catch (Exception e) {
             Log.e(TAG, "Error starting MuteAds", e);
@@ -357,7 +367,11 @@ public class MuteAdsVpnService extends VpnService {
             try {
                 Socket client = proxyServer.accept();
                 if (proxyExecutor != null && !proxyExecutor.isShutdown()) {
-                    proxyExecutor.submit(() -> handleProxyClient(client));
+                    try {
+                        proxyExecutor.submit(() -> handleProxyClient(client));
+                    } catch (RejectedExecutionException rej) {
+                        closeQuietly(client);
+                    }
                 } else {
                     client.close();
                 }
@@ -374,7 +388,7 @@ public class MuteAdsVpnService extends VpnService {
         Socket remote = null;
         Future<?> upFuture = null;
         try {
-            client.setSoTimeout(30000);
+            client.setSoTimeout(60000);
             String ownerPkg = resolveAuthorizedProxyOwner(client);
             if (ownerPkg == null) {
                 client.close();
@@ -452,8 +466,19 @@ public class MuteAdsVpnService extends VpnService {
                 return;
             }
 
-            InetAddress resolved = InetAddress.getByName(host);
-            if (isRestrictedAddress(resolved)) {
+            InetAddress[] candidates = InetAddress.getAllByName(host);
+            List<InetAddress> ordered = new ArrayList<>();
+            for (InetAddress a : candidates) {
+                if (!isRestrictedAddress(a) && (a instanceof Inet4Address)) {
+                    ordered.add(a);
+                }
+            }
+            for (InetAddress a : candidates) {
+                if (!isRestrictedAddress(a) && !(a instanceof Inet4Address)) {
+                    ordered.add(a);
+                }
+            }
+            if (ordered.isEmpty()) {
                 out.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                     .getBytes(StandardCharsets.US_ASCII));
                 out.flush();
@@ -465,10 +490,28 @@ public class MuteAdsVpnService extends VpnService {
             TrackerStore.record(ownerPkg, host, false, "PROXY_OK");
             Log.i(TAG, "PROXY_ALLOW [" + ownerPkg + "] " + host);
 
-            remote = new Socket();
-            protect(remote);
-            remote.connect(new InetSocketAddress(resolved, port), 15000);
-            remote.setSoTimeout(60000);
+            IOException lastConnErr = null;
+            int tries = Math.min(ordered.size(), 3);
+            for (int i = 0; i < tries; i++) {
+                Socket candidateSock = new Socket();
+                protect(candidateSock);
+                try {
+                    candidateSock.connect(new InetSocketAddress(ordered.get(i), port), 4500);
+                    candidateSock.setSoTimeout(60000);
+                    remote = candidateSock;
+                    break;
+                } catch (IOException ex) {
+                    lastConnErr = ex;
+                    closeQuietly(candidateSock);
+                }
+            }
+            if (remote == null) {
+                out.write("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    .getBytes(StandardCharsets.US_ASCII));
+                out.flush();
+                if (lastConnErr != null) throw lastConnErr;
+                return;
+            }
 
             if ("CONNECT".equals(method)) {
                 out.write("HTTP/1.1 200 Connection Established\r\n\r\n"
@@ -553,6 +596,7 @@ public class MuteAdsVpnService extends VpnService {
 
     private synchronized void stopVpn() {
         isRunning.set(false);
+        runningAllMode = false;
         if (tunForwarder != null) {
             tunForwarder.stop();
             tunForwarder = null;
@@ -560,6 +604,10 @@ public class MuteAdsVpnService extends VpnService {
         if (proxyServer != null) {
             try { proxyServer.close(); } catch (Exception ignored) {}
             proxyServer = null;
+        }
+        if (acceptThread != null) {
+            acceptThread.interrupt();
+            acceptThread = null;
         }
         if (vpnInterface != null) {
             try { vpnInterface.close(); } catch (Exception ignored) {}
