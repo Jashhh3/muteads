@@ -94,13 +94,15 @@ or integrity failures (see [anti-adblock-bypass.md](./references/anti-adblock-by
      or [build_apk.sh](../../../muteads_app/build_apk.sh).
   2. Install onto the device: `adb install -r muteads_app/dist/muteads.apk`.
   3. Launch `MuteAds` targeting `<pkg>` (`am start -n com.muteads.local/.MainActivity --es target <pkg> --ez autostart true` — pass comma-separated packages for multi-app blocking while leaving Dialer/WhatsApp calls outside the VPN) and approve the Android VPN dialog once.
-  4. `MuteAds` uses `VpnService.Builder.addAllowedApplication()` with an
-     IPv4+IPv6 TUN forwarder (`TunForwarder.java`):
+  4. `MuteAds` uses `VpnService.Builder.addAllowedApplication()` with a hybrid
+     local HTTP `CONNECT` proxy (`setHttpProxy("127.0.0.1", port)`) + IPv4/IPv6 TUN
+     forwarder (`TunForwarder.java`):
      - Only the chosen `<pkg>`(s) are filtered; calls and all other apps remain untouched.
      - DNS resolves normally (passes DNS sinkhole checks, no `0.0.0.0`/`NXDOMAIN` mismatch).
-     - TLS ClientHello SNI (including fragmented PQ TLS 1.3 ClientHellos) and HTTP
-       `Host:` headers are inspected on-device and matched against `BlockRules`; ad/tracker
-       connections are terminated cleanly.
+     - Proxied ad requests receive `HTTP 403 Forbidden` on `CONNECT` (classified as
+       `INCONCLUSIVE` by HTTP anti-adblock probers instead of `ECONNRESET`/`BLOCKED`),
+       while direct non-proxy sockets (including fragmented PQ TLS 1.3 ClientHellos and
+       port 80 HTTP) are filtered on-device by TLS SNI and HTTP `Host:`.
      - App API and video CDNs stream at full speed over both IPv4 and IPv6 with zero TLS MitM.
 
 - **Tier 3 — Core APK Patching (Only for Non-Integrity-Protected Apps)**

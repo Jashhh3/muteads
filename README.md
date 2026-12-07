@@ -13,7 +13,7 @@ This repository gives any AI IDE/agent (**Antigravity**, **Cursor**, **Claude Co
 2. Inspect the target app APK/DEX statically (`scripts/inspect_apk.py`) and dynamically (`scripts/capture_hosts.py` + `logcat`) to locate every ad SDK, anti-adblock probe, and integrity guard.
 3. Apply the cleanest non-destructive blocking tier:
    - **Tier 1 — Native Private DNS** (`dns.adguard-dns.com`) for apps without anti-adblock probing.
-   - **Tier 2 — MuteAds (`muteads_app/`)**: An open-source, zero-root, per-app Android `VpnService` + IPv4/IPv6 TUN SNI/Host filter that isolates only your chosen target app(s) (supporting single or comma-separated packages so Phone/WhatsApp calls and other apps bypass the VPN), preserves real DNS resolution and video CDNs, and blocks ad SDK domains without modifying or re-signing the target APK.
+   - **Tier 2 — MuteAds (`muteads_app/`)**: An open-source, zero-root, per-app Android `VpnService` combining a local `HTTP CONNECT 403` proxy and IPv4/IPv6 TUN SNI/Host filter that isolates only your chosen target app(s) (supporting single or comma-separated packages so Phone/WhatsApp calls and other apps bypass the VPN), preserves real DNS resolution and video CDNs, classifies blocked ad probes as inconclusive to bypass anti-adblockers, and blocks ad SDK domains without modifying or re-signing the target APK.
    - **Tier 3 — Core APK Patching** when an app has no integrity protection and embeds hardcoded first-party ads.
 4. Verify ad-free playback and smooth streaming live on the device with **ARTEMIS**.
 
