@@ -1,0 +1,380 @@
+{
+  ".agents/skills/security-audit/report-schema.json": {
+    "mtime": 1796659600.3394897,
+    "seen": 1796663045.7348747,
+    "ast_hash": "e705ada366ad4025f55f943c95d9f590",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/validate-coverage-ledger.cjs": {
+    "mtime": 1796659600.3394897,
+    "seen": 1796663045.7348878,
+    "ast_hash": "5a66be64317f177ecef5d150b1abf1d9",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/validate-coverage-ledger.test.cjs": {
+    "mtime": 1796659600.3394897,
+    "seen": 1796663045.7348933,
+    "ast_hash": "3bc35b09cbd0d46c65457de04cef10a3",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/validate-findings.cjs": {
+    "mtime": 1796659600.3394897,
+    "seen": 1796663045.7348967,
+    "ast_hash": "b924a4aca31ed6095f6c1603b97a552c",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/validate-findings.test.cjs": {
+    "mtime": 1796659600.3394897,
+    "seen": 1796663045.7348998,
+    "ast_hash": "135077736a6939252acbff7ca706c32a",
+    "semantic_hash": ""
+  },
+  "muteads_app/build_apk.ps1": {
+    "mtime": 1796635320.7291446,
+    "seen": 1796663045.7349024,
+    "ast_hash": "55bccf6f77ba1b4153e5ca63b5b30b18",
+    "semantic_hash": ""
+  },
+  "muteads_app/build_apk.sh": {
+    "mtime": 1796635320.7666867,
+    "seen": 1796663045.734905,
+    "ast_hash": "35a7dcc5e0d71fc7e9969c01d8bbb859",
+    "semantic_hash": ""
+  },
+  "muteads_app/src/com/muteads/local/AddAppActivity.java": {
+    "mtime": 1796661067.909055,
+    "seen": 1796663045.7349076,
+    "ast_hash": "b5197fe4c281328e831637eae55aa2b9",
+    "semantic_hash": ""
+  },
+  "muteads_app/src/com/muteads/local/AppDetailActivity.java": {
+    "mtime": 1796663286.4705086,
+    "seen": 1796663679.1564946,
+    "ast_hash": "1ba151d3063208e678f6914d26411bcd",
+    "semantic_hash": ""
+  },
+  "muteads_app/src/com/muteads/local/BlockRules.java": {
+    "mtime": 1796663477.3673277,
+    "seen": 1796663679.1564965,
+    "ast_hash": "0ccbf8a9880d60b513f964c202da198b",
+    "semantic_hash": ""
+  },
+  "muteads_app/src/com/muteads/local/MainActivity.java": {
+    "mtime": 1796662862.134761,
+    "seen": 1796663045.7349155,
+    "ast_hash": "a96897e4da2379a15d096cdc5918a77d",
+    "semantic_hash": ""
+  },
+  "muteads_app/src/com/muteads/local/MuteAdsTileService.java": {
+    "mtime": 1796635436.3370805,
+    "seen": 1796663045.7349184,
+    "ast_hash": "6a5df5e7b6e2f306a3a813bf9be706e4",
+    "semantic_hash": ""
+  },
+  "muteads_app/src/com/muteads/local/MuteAdsVpnService.java": {
+    "mtime": 1796663335.418372,
+    "seen": 1796663679.156502,
+    "ast_hash": "0018ba47e59953e457824f82073ecb07",
+    "semantic_hash": ""
+  },
+  "muteads_app/src/com/muteads/local/PackageInstallReceiver.java": {
+    "mtime": 1796637530.7730384,
+    "seen": 1796663045.7349236,
+    "ast_hash": "5b36cd765286bebe22e61ac295ae522f",
+    "semantic_hash": ""
+  },
+  "muteads_app/src/com/muteads/local/SensitiveAppWatcher.java": {
+    "mtime": 1796635436.3022468,
+    "seen": 1796663045.7349257,
+    "ast_hash": "47a2ace89862b5e53a7fd8681dabcc41",
+    "semantic_hash": ""
+  },
+  "muteads_app/src/com/muteads/local/TunForwarder.java": {
+    "mtime": 1796663342.6994462,
+    "seen": 1796663679.1565075,
+    "ast_hash": "b49532c4b6c0fdfa266cdd5e6abc57c0",
+    "semantic_hash": ""
+  },
+  "muteads_app/src/com/muteads/local/data/ApkTrackerScanner.java": {
+    "mtime": 1796659926.0500457,
+    "seen": 1796663045.734931,
+    "ast_hash": "f2d297ede4395bd1ffa4566035c03d7c",
+    "semantic_hash": ""
+  },
+  "muteads_app/src/com/muteads/local/data/AppCatalog.java": {
+    "mtime": 1796645858.0753036,
+    "seen": 1796663045.7349336,
+    "ast_hash": "df6e10543881aa7fa665697650729b89",
+    "semantic_hash": ""
+  },
+  "muteads_app/src/com/muteads/local/data/AppSafetyClassifier.java": {
+    "mtime": 1796635372.257122,
+    "seen": 1796663045.7349358,
+    "ast_hash": "7ef5faf302ffb73bb6844ca3f955dfde",
+    "semantic_hash": ""
+  },
+  "muteads_app/src/com/muteads/local/data/TrackerStore.java": {
+    "mtime": 1796637516.9728909,
+    "seen": 1796663045.7349384,
+    "ast_hash": "ac03caa236a603830a5999cac91dc8bb",
+    "semantic_hash": ""
+  },
+  "muteads_app/src/com/muteads/local/ui/ActivityTabView.java": {
+    "mtime": 1796645600.0785713,
+    "seen": 1796663045.7349408,
+    "ast_hash": "0cf91d766f0f56e61c1b7bcea9abc78f",
+    "semantic_hash": ""
+  },
+  "muteads_app/src/com/muteads/local/ui/AppsTabView.java": {
+    "mtime": 1796661067.7565339,
+    "seen": 1796663045.734943,
+    "ast_hash": "77d0018d995a8d7e5b732aecebd5acfe",
+    "semantic_hash": ""
+  },
+  "muteads_app/src/com/muteads/local/ui/FloatingNavBar.java": {
+    "mtime": 1796645547.6504884,
+    "seen": 1796663045.7349465,
+    "ast_hash": "3872cab0c89d59f0604613a97965fbbe",
+    "semantic_hash": ""
+  },
+  "muteads_app/src/com/muteads/local/ui/OnboardingView.java": {
+    "mtime": 1796661068.1018066,
+    "seen": 1796663045.7349489,
+    "ast_hash": "f6ae5eba0f2abd10475c5a206cc77dc0",
+    "semantic_hash": ""
+  },
+  "muteads_app/src/com/muteads/local/ui/RulesTabView.java": {
+    "mtime": 1796661205.3444526,
+    "seen": 1796663045.7349515,
+    "ast_hash": "d1b4398e3dd99f4c2607ea2ffbeab9c4",
+    "semantic_hash": ""
+  },
+  "muteads_app/src/com/muteads/local/ui/ShieldTabView.java": {
+    "mtime": 1796661067.6692393,
+    "seen": 1796663045.7349539,
+    "ast_hash": "d224d7996dba5aed48dccafbeba7076b",
+    "semantic_hash": ""
+  },
+  "muteads_app/src/com/muteads/local/ui/SkyBackdropView.java": {
+    "mtime": 1796661040.6651847,
+    "seen": 1796663045.7349563,
+    "ast_hash": "c1e241767089edfc8c9f6e96ba7a3da4",
+    "semantic_hash": ""
+  },
+  "muteads_app/src/com/muteads/local/ui/StatusOrbView.java": {
+    "mtime": 1796661038.3840222,
+    "seen": 1796663045.7349594,
+    "ast_hash": "f42565a2a7236860b551e129b6d46459",
+    "semantic_hash": ""
+  },
+  "muteads_app/src/com/muteads/local/ui/TrafficGraphView.java": {
+    "mtime": 1796645547.774469,
+    "seen": 1796663045.734962,
+    "ast_hash": "4b83fad62637a5be459325f15233829b",
+    "semantic_hash": ""
+  },
+  "muteads_app/src/com/muteads/local/ui/UiTokens.java": {
+    "mtime": 1796661040.5784616,
+    "seen": 1796663045.7349644,
+    "ast_hash": "ec4af1f0800c72e8e6d3d61de26c0087",
+    "semantic_hash": ""
+  },
+  "muteads_app/src/com/muteads/local/ui/WavyRuleView.java": {
+    "mtime": 1796661040.7448049,
+    "seen": 1796663045.7349672,
+    "ast_hash": "b5270b6ddb3ba9bc6a5d8c1d8cf189e1",
+    "semantic_hash": ""
+  },
+  "scripts/capture_hosts.py": {
+    "mtime": 1796626047.0320253,
+    "seen": 1796663045.7349696,
+    "ast_hash": "2807d45be8630dabdf938200d78500ae",
+    "semantic_hash": ""
+  },
+  "scripts/inspect_apk.py": {
+    "mtime": 1796632509.399726,
+    "seen": 1796663045.7349722,
+    "ast_hash": "a2c1a224f62e8d9e0e47637dafd7db6b",
+    "semantic_hash": ""
+  },
+  "scripts/setup_tools.ps1": {
+    "mtime": 1796632583.726009,
+    "seen": 1796663045.7349746,
+    "ast_hash": "1dd62d1f6eaecd592e8d2f7ea1201b5a",
+    "semantic_hash": ""
+  },
+  "scripts/setup_tools.sh": {
+    "mtime": 1796626623.2616942,
+    "seen": 1796663045.734977,
+    "ast_hash": "9fec91c583a844c70c565aff986a8bba",
+    "semantic_hash": ""
+  },
+  "skills-lock.json": {
+    "mtime": 1796659602.4090488,
+    "seen": 1796663045.7349796,
+    "ast_hash": "c674c3174e9d973488dcd056f60c94c2",
+    "semantic_hash": ""
+  },
+  ".agents/skills/android-adblock/SKILL.md": {
+    "mtime": 1796637140.8723972,
+    "seen": 1796663045.7349823,
+    "ast_hash": "8b7753887d87b0e565919080fb9ea4f6",
+    "semantic_hash": ""
+  },
+  ".agents/skills/android-adblock/references/anti-adblock-bypass.md": {
+    "mtime": 1796633198.2609081,
+    "seen": 1796663045.7349846,
+    "ast_hash": "fe322da27cb7790c5b45517bdc42a832",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/AI-AND-LLM.md": {
+    "mtime": 1796659600.3314579,
+    "seen": 1796663045.734987,
+    "ast_hash": "c5abfaece0f58d5d5058fa07b29791ad",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/ATTACK-CLASSES.md": {
+    "mtime": 1796659600.3314579,
+    "seen": 1796663045.7349896,
+    "ast_hash": "b33b760ff50ffdc0eda5d928f80fb107",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/CLIENT-SIDE.md": {
+    "mtime": 1796659600.333467,
+    "seen": 1796663045.7349918,
+    "ast_hash": "f535193f9c655e348e5b904f7f67d34e",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/CLOUD-AND-DEPLOYMENT.md": {
+    "mtime": 1796659600.333467,
+    "seen": 1796663045.7349946,
+    "ast_hash": "3396934a06bfa86a84596e661f875300",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/DATA-ISOLATION-AND-LIFECYCLE.md": {
+    "mtime": 1796659600.333467,
+    "seen": 1796663045.7349973,
+    "ast_hash": "33d0561cb12415d388a6449d90d2ff3f",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/DESKTOP-MOBILE-AND-LOCAL-IPC.md": {
+    "mtime": 1796659600.333467,
+    "seen": 1796663045.7350008,
+    "ast_hash": "f0d96ab77876c447d64ba1cef6f3da5e",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/HUNTING.md": {
+    "mtime": 1796659600.3354723,
+    "seen": 1796663045.7350035,
+    "ast_hash": "5cb64bcc2971ceb4a7f955ffd741d25f",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/MEMORY-SAFETY-AND-BINARY.md": {
+    "mtime": 1796659600.3354723,
+    "seen": 1796663045.7350056,
+    "ast_hash": "8d3d5783e9710a299c2c1cbef8ca7463",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/PROTOCOLS-RPC-AND-MESSAGING.md": {
+    "mtime": 1796659600.3354723,
+    "seen": 1796663045.7350082,
+    "ast_hash": "5137eb203d4b236a081210bb77b21131",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/RECONNAISSANCE.md": {
+    "mtime": 1796659600.3374808,
+    "seen": 1796663045.7350106,
+    "ast_hash": "95ea170b99be883a9f704bfee29b9443",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/RESOURCE-EXHAUSTION-AND-AVAILABILITY.md": {
+    "mtime": 1796659600.3374808,
+    "seen": 1796663045.7350128,
+    "ast_hash": "92a3e104467a5fc71a6ba34bf97828ef",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/SKILL.md": {
+    "mtime": 1796659600.3374808,
+    "seen": 1796663045.7350154,
+    "ast_hash": "cec212c92a709bfffce1cbb1daca0df1",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/SUPPLY-CHAIN-AND-RELEASE.md": {
+    "mtime": 1796659600.3394897,
+    "seen": 1796663045.735018,
+    "ast_hash": "ea6e73711ef3d3acc1201633a172d4b0",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/VALIDATION-AND-REPORTING.md": {
+    "mtime": 1796659600.3394897,
+    "seen": 1796663045.7350204,
+    "ast_hash": "df9bbf7f5058f0f7eaba098b4ce830a2",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/WEB-PROTOCOL-AND-AUTH.md": {
+    "mtime": 1796659600.3394897,
+    "seen": 1796663045.7350228,
+    "ast_hash": "53943d99f2a3484ce8f37de2be783f8b",
+    "semantic_hash": ""
+  },
+  "PROMPTS.md": {
+    "mtime": 1796637021.6463559,
+    "seen": 1796663045.7350254,
+    "ast_hash": "13a487e05f01406e167357d0e71e681a",
+    "semantic_hash": ""
+  },
+  "README.md": {
+    "mtime": 1796661205.0736084,
+    "seen": 1796663045.7350278,
+    "ast_hash": "9b30f9083c0d2b9706cd6d6dc3deea1c",
+    "semantic_hash": ""
+  },
+  "docs/images/architecture.png": {
+    "mtime": 1796660385.052752,
+    "seen": 1796663045.73503,
+    "ast_hash": "9e14c13694178e3e63af148c46c95388",
+    "semantic_hash": ""
+  },
+  "docs/images/banner.png": {
+    "mtime": 1796660384.9216218,
+    "seen": 1796663045.7350326,
+    "ast_hash": "6f3cd99c2c06e51e5ed6b0b16c21dc6e",
+    "semantic_hash": ""
+  },
+  "docs/images/logo.png": {
+    "mtime": 1796660384.7453527,
+    "seen": 1796663045.7350352,
+    "ast_hash": "20fb3f64968117671bf1919fae57be45",
+    "semantic_hash": ""
+  },
+  "docs/screenshots/activity-graph.png": {
+    "mtime": 1796645994.8068993,
+    "seen": 1796663045.7350378,
+    "ast_hash": "b1a655a76bc765a48fa60a9315e18a98",
+    "semantic_hash": ""
+  },
+  "docs/screenshots/apps.png": {
+    "mtime": 1796645991.9359968,
+    "seen": 1796663045.7350402,
+    "ast_hash": "7eb0573adef6cdf9d5c927c5840755f3",
+    "semantic_hash": ""
+  },
+  "docs/screenshots/rules.png": {
+    "mtime": 1796659892.0604532,
+    "seen": 1796663045.7350426,
+    "ast_hash": "b4fb7b79f50ea3a6cf071a5c78a050bd",
+    "semantic_hash": ""
+  },
+  "docs/screenshots/shield.png": {
+    "mtime": 1796645984.7826688,
+    "seen": 1796663045.7350452,
+    "ast_hash": "c6dcf3e4aa16e17487142b10f0f78302",
+    "semantic_hash": ""
+  },
+  "docs/screenshots/tracker-inspector.png": {
+    "mtime": 1796645796.034749,
+    "seen": 1796663045.7350473,
+    "ast_hash": "6ae33e97e8e4c657ab15a87fc60cadef",
+    "semantic_hash": ""
+  }
+}
