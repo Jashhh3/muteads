@@ -171,6 +171,11 @@ public class MainActivity extends Activity {
             public void onToggleSingleApp(String pkg, boolean enable) {
                 toggleSingleApp(pkg, enable);
             }
+
+            @Override
+            public void onToggleAllApps(boolean enable) {
+                toggleAllApps(enable);
+            }
         });
 
         appsTab = new AppsTabView(this, this::toggleSingleApp);
@@ -273,11 +278,23 @@ public class MainActivity extends Activity {
     }
 
     private void stopVpnFlow() {
-        BlockRules.clearProtectedApps(this);
         Intent i = new Intent(this, MuteAdsVpnService.class);
         i.setAction(MuteAdsVpnService.ACTION_STOP);
         startService(i);
         handler.postDelayed(this::refreshAllTabs, 220);
+        refreshAllTabs();
+    }
+
+    private void toggleAllApps(boolean enable) {
+        BlockRules.setAllAppsMode(this, enable);
+        boolean vpnActive = MuteAdsVpnService.isRunning.get() || MuteAdsVpnService.isPausedForSensitive.get();
+        if (vpnActive) {
+            // syncState stops the service when no apps are left and restarts the tunnel otherwise.
+            MuteAdsVpnService.syncState(this);
+        } else if (enable) {
+            startVpnFlow();
+        }
+        handler.postDelayed(this::refreshAllTabs, 240);
         refreshAllTabs();
     }
 
@@ -289,7 +306,8 @@ public class MainActivity extends Activity {
                 MuteAdsVpnService.syncState(this);
                 handler.postDelayed(this::refreshAllTabs, 220);
             } else {
-                BlockRules.protectOnlyApp(this, pkg);
+                BlockRules.setAppProtected(this, pkg, true);
+                BlockRules.setAllAppsMode(this, false);
                 startVpnFlow();
             }
         } else {

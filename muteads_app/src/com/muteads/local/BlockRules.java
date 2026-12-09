@@ -439,9 +439,9 @@ public final class BlockRules {
 
     public static boolean isAllowedOverride(String host, Set<String> allowSet) {
         if (host == null || allowSet == null || allowSet.isEmpty()) return false;
-        String h = host.toLowerCase(Locale.ROOT);
+        String h = normalizeHost(host);
         for (String a : allowSet) {
-            if (h.equals(a) || h.endsWith("." + a)) return true;
+            if (hostMatches(h, a)) return true;
         }
         return false;
     }
@@ -453,12 +453,51 @@ public final class BlockRules {
     public static boolean isBlocked(String host, List<String> patterns, Set<String> allowSet) {
         if (host == null || host.isEmpty()) return false;
         if (isAllowedOverride(host, allowSet)) return false;
-        String h = host.toLowerCase(Locale.ROOT);
+        String h = normalizeHost(host);
         for (String p : patterns) {
-            if (h.equals(p) || h.endsWith("." + p) || h.contains(p)) {
-                return true;
-            }
+            if (hostMatches(h, p)) return true;
         }
         return false;
+    }
+
+    private static String normalizeHost(String host) {
+        String h = host.trim().toLowerCase(Locale.ROOT);
+        if (h.endsWith(".")) h = h.substring(0, h.length() - 1);
+        int colon = h.lastIndexOf(':');
+        if (colon > 0 && h.indexOf(':') == colon && colon < h.length() - 1) {
+            boolean digits = true;
+            for (int i = colon + 1; i < h.length(); i++) {
+                if (!Character.isDigit(h.charAt(i))) { digits = false; break; }
+            }
+            if (digits) h = h.substring(0, colon);
+        }
+        return h;
+    }
+
+    /**
+     * A dotted pattern matches that domain and its subdomains only, so "ad.net" never blocks
+     * "rad.networks.example". A bare token such as "appmetrica" keeps the old substring match,
+     * and adblock-style "||ads.example.com^" / "*.example.com" entries are accepted too.
+     */
+    private static boolean hostMatches(String h, String rawPattern) {
+        if (rawPattern == null) return false;
+        String p = rawPattern.trim().toLowerCase(Locale.ROOT);
+        if (p.isEmpty() || p.startsWith("#") || p.startsWith("!")) return false;
+        if (p.startsWith("||")) p = p.substring(2);
+        if (p.endsWith("^")) p = p.substring(0, p.length() - 1);
+        if (p.isEmpty()) return false;
+        if (p.startsWith("*.")) return h.endsWith(p.substring(1));
+        if (p.indexOf('/') >= 0) return h.contains(p);
+        if (p.indexOf('*') >= 0) return wildcardMatch(h, p);
+        if (p.indexOf('.') >= 0) return h.equals(p) || h.endsWith("." + p);
+        return h.contains(p);
+    }
+
+    private static boolean wildcardMatch(String h, String p) {
+        int star = p.indexOf('*');
+        String head = p.substring(0, star);
+        String tail = p.substring(star + 1);
+        if (head.isEmpty()) return h.endsWith(tail);
+        return h.startsWith(head) && h.endsWith(tail) && h.length() >= head.length() + tail.length();
     }
 }

@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.net.ConnectivityManager;
+import android.net.LinkProperties;
 import android.net.ProxyInfo;
 import android.net.VpnService;
 import android.os.Build;
@@ -239,6 +240,30 @@ public class MuteAdsVpnService extends VpnService {
         }
     }
 
+    /**
+     * Hand the tunnel the DNS servers the phone is actually using, so apps keep resolving on
+     * networks that block or filter public resolvers. Falls back to public IPv4 resolvers.
+     */
+    private void addUpstreamDns(Builder builder) {
+        int added = 0;
+        try {
+            LinkProperties lp = cm == null ? null : cm.getLinkProperties(cm.getActiveNetwork());
+            if (lp != null) {
+                for (InetAddress dns : lp.getDnsServers()) {
+                    if (dns == null || !(dns instanceof Inet4Address) || isRestrictedAddress(dns)) continue;
+                    try {
+                        builder.addDnsServer(dns);
+                        added++;
+                    } catch (Throwable ignored) {}
+                }
+            }
+        } catch (Throwable ignored) {}
+        if (added == 0) {
+            builder.addDnsServer("1.1.1.1");
+            builder.addDnsServer("8.8.8.8");
+        }
+    }
+
     private synchronized void startVpn(boolean allMode, Set<String> prot) {
         stopVpn();
         try {
@@ -252,8 +277,7 @@ public class MuteAdsVpnService extends VpnService {
             builder.addRoute("0.0.0.0", 0);
             builder.addAddress("fd00:10::2", 128);
             builder.addRoute("::", 0);
-            builder.addDnsServer("8.8.8.8");
-            builder.addDnsServer("1.1.1.1");
+            addUpstreamDns(builder);
 
             if (allMode) {
                 try {
@@ -324,37 +348,43 @@ public class MuteAdsVpnService extends VpnService {
         }
     }
 
+    /**
+     * Best-effort attribution of a proxy client to an app.
+     *
+     * Never returns null: the proxy only listens on loopback, so anything that reaches it is
+     * an app on this device. Closing the socket on an unresolved owner (loopback lookups fail
+     * on many devices) made every protected app hang at launch, because the app sends all of
+     * its HTTPS traffic through this proxy once the VPN sets it as the HTTP proxy.
+     */
     private String resolveAuthorizedProxyOwner(Socket client) {
-        try {
-            if (cm != null && client.getRemoteSocketAddress() instanceof InetSocketAddress
-                && client.getLocalSocketAddress() instanceof InetSocketAddress) {
-                int uid = cm.getConnectionOwnerUid(
-                    OsConstants.IPPROTO_TCP,
-                    (InetSocketAddress) client.getRemoteSocketAddress(),
-                    (InetSocketAddress) client.getLocalSocketAddress()
-                );
-                if (uid == Process.myUid()) return null;
-                if (uid > 0) {
-                    PackageManager pm = getPackageManager();
-                    String[] pkgs = pm.getPackagesForUid(uid);
-                    if (pkgs != null && pkgs.length > 0) {
-                        if (BlockRules.isAllAppsMode(this)) {
-                            for (String p : pkgs) {
-                                if (AppSafetyClassifier.isSensitive(AppSafetyClassifier.classify(this, p, null))) {
-                                    return null;
-                                }
-                            }
-                            return pkgs[0];
-                        }
-                        for (String p : pkgs) {
-                            if (protectedSnapshot.contains(p)) return p;
-                        }
-                        return null;
-                    }
+        String fallback = protectedSnapshot.isEmpty() ? "protected.app" : protectedSnapshot.iterator().next();
+        if (cm == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return fallback;
+        if (!(client.getLocalSocketAddress() instanceof InetSocketAddress)
+            || !(client.getRemoteSocketAddress() instanceof InetSocketAddress)) {
+            return fallback;
+        }
+        InetSocketAddress local = (InetSocketAddress) client.getLocalSocketAddress();
+        InetSocketAddress remote = (InetSocketAddress) client.getRemoteSocketAddress();
+        int uid = connectionOwnerUid(local, remote);
+        if (uid <= 0) uid = connectionOwnerUid(remote, local);
+        if (uid > 0 && uid != Process.myUid()) {
+            String[] pkgs = getPackageManager().getPackagesForUid(uid);
+            if (pkgs != null && pkgs.length > 0) {
+                for (String p : pkgs) {
+                    if (protectedSnapshot.contains(p)) return p;
                 }
+                return pkgs[0];
             }
-        } catch (Throwable ignored) {}
-        return protectedSnapshot.isEmpty() ? "protected.app" : protectedSnapshot.iterator().next();
+        }
+        return fallback;
+    }
+
+    private int connectionOwnerUid(InetSocketAddress local, InetSocketAddress remote) {
+        try {
+            return cm.getConnectionOwnerUid(OsConstants.IPPROTO_TCP, local, remote);
+        } catch (Throwable ignored) {
+            return -1;
+        }
     }
 
     private static boolean isRestrictedAddress(InetAddress addr) {

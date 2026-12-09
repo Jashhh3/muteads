@@ -41,11 +41,17 @@ echo "[2/6] Linking manifest and resources with aapt2..."
 
 echo "[3/6] Compiling Java sources..."
 mapfile -t JAVA_FILES < <(find "$SCRIPT_DIR/src" "$GEN_DIR" -name "*.java" -type f)
-"$JDK_BIN/javac" -encoding UTF-8 -source 11 -target 11 -classpath "$ANDROID_JAR" -d "$OBJ_DIR" "${JAVA_FILES[@]}"
+"$JDK_BIN/javac" -encoding UTF-8 --release 11 -classpath "$ANDROID_JAR" -d "$OBJ_DIR" "${JAVA_FILES[@]}"
 
 echo "[4/6] Converting bytecode to DEX with d8..."
 mapfile -t CLASS_FILES < <(find "$OBJ_DIR" -name "*.class" -type f)
-"$BT_DIR/d8" --min-api 29 --lib "$ANDROID_JAR" --output "$DEX_DIR" "${CLASS_FILES[@]}"
+# build-tools 34 ships R8 8.2.2, which fails with an internal NPE on this codebase.
+# scripts/setup_tools.sh downloads a current R8; use it when available.
+D8_CMD=("$BT_DIR/d8")
+if [[ -f "$TOOLS_DIR/r8.jar" ]]; then
+  D8_CMD=("$JDK_BIN/java" -cp "$TOOLS_DIR/r8.jar" com.android.tools.r8.D8)
+fi
+"${D8_CMD[@]}" --min-api 29 --lib "$ANDROID_JAR" --output "$DEX_DIR" "${CLASS_FILES[@]}"
 
 echo "[5/6] Adding classes.dex and aligning APK..."
 cp "$DEX_DIR/classes.dex" "$BUILD_DIR/classes.dex"

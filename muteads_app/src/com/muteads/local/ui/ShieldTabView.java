@@ -27,6 +27,7 @@ public final class ShieldTabView extends ScrollView {
         void onToggleMasterVpn();
         void onOpenAppsTab();
         void onToggleSingleApp(String pkg, boolean enable);
+        void onToggleAllApps(boolean enable);
     }
 
     private final HostActions actions;
@@ -37,6 +38,7 @@ public final class ShieldTabView extends ScrollView {
     private TextView heroTitle;
     private TextView heroSub;
     private TextView masterBtn;
+    private TextView allAppsBtn;
     private TextView blockedValue;
     private TextView allowedValue;
     private TextView safetySummaryTv;
@@ -106,6 +108,35 @@ public final class ShieldTabView extends ScrollView {
 
         hero.addView(btnRow, UiTokens.matchWrap(UiTokens.dp(ctx, 11)));
         container.addView(hero, UiTokens.matchWrap(UiTokens.dp(ctx, 10)));
+
+        // Universal mode: one switch covers every installed app.
+        LinearLayout allCard = new LinearLayout(ctx);
+        allCard.setOrientation(LinearLayout.HORIZONTAL);
+        allCard.setGravity(Gravity.CENTER_VERTICAL);
+        allCard.setBackground(UiTokens.rounded(ctx, UiTokens.BG_CARD, UiTokens.BORDER_SUBTLE, 14));
+        int up = UiTokens.dp(ctx, 12);
+        allCard.setPadding(up, up, up, up);
+
+        LinearLayout allText = new LinearLayout(ctx);
+        allText.setOrientation(LinearLayout.VERTICAL);
+        allText.addView(UiTokens.monoLabel(ctx, "EVERY APP", 10f, UiTokens.INFO, true), UiTokens.matchWrap(0));
+        allText.addView(UiTokens.editorialTitle(ctx, "Block ads everywhere", 14.5f, UiTokens.TEXT_PRIMARY),
+            UiTokens.matchWrap(UiTokens.dp(ctx, 2)));
+        allText.addView(UiTokens.body(ctx,
+                "One switch for every installed app. Calls, banking, UPI and gov apps stay untouched.",
+                11f, UiTokens.TEXT_SECONDARY), UiTokens.matchWrap(UiTokens.dp(ctx, 3)));
+        LinearLayout.LayoutParams allTextLp =
+            new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        allTextLp.rightMargin = UiTokens.dp(ctx, 10);
+        allCard.addView(allText, allTextLp);
+
+        allAppsBtn = UiTokens.pillButton(ctx, "OFF", UiTokens.TEXT_SECONDARY, UiTokens.BG_CARD_ALT, UiTokens.BORDER_PILL);
+        allAppsBtn.setMinWidth(UiTokens.dp(ctx, 64));
+        allAppsBtn.setMinHeight(UiTokens.dp(ctx, 44));
+        allAppsBtn.setGravity(Gravity.CENTER);
+        allAppsBtn.setOnClickListener(v -> actions.onToggleAllApps(!BlockRules.isAllAppsMode(ctx)));
+        allCard.addView(allAppsBtn);
+        container.addView(allCard, UiTokens.matchWrap(UiTokens.dp(ctx, 8)));
 
         // Stats row
         LinearLayout statsRow = new LinearLayout(ctx);
@@ -219,6 +250,12 @@ public final class ShieldTabView extends ScrollView {
         blockedValue.setText(String.valueOf(MuteAdsVpnService.blockedCount.get()));
         allowedValue.setText(String.valueOf(MuteAdsVpnService.allowedCount.get()));
 
+        allAppsBtn.setText(allMode ? "ON" : "OFF");
+        allAppsBtn.setTextColor(allMode ? UiTokens.IVORY_INK : UiTokens.TEXT_SECONDARY);
+        allAppsBtn.setBackground(UiTokens.rounded(ctx,
+            allMode ? UiTokens.ACCENT : UiTokens.BG_CARD_ALT,
+            allMode ? UiTokens.ACCENT : UiTokens.BORDER_PILL, 22));
+
         boolean autoPause = BlockRules.isSmartAutoPauseEnabled(ctx)
             && SensitiveAppWatcher.hasUsageStatsPermission(ctx);
         safetySummaryTv.setText(autoPause
@@ -236,7 +273,7 @@ public final class ShieldTabView extends ScrollView {
 
         for (String pkg : managed) {
             activeAppsList.addView(
-                makeAppRow(ctx, pkg, prot.contains(pkg), running),
+                makeAppRow(ctx, pkg, allMode || prot.contains(pkg), running),
                 UiTokens.matchWrap(UiTokens.dp(ctx, 6))
             );
         }

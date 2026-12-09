@@ -74,5 +74,14 @@ fi
 echo "[4/4] Syncing ARTEMIS dependencies..."
 (cd "$ARTEMIS_DIR" && PATH="$TOOLS_DIR/platform-tools:$TOOLS_DIR/uv:$PATH" "$UV_BIN" sync --quiet)
 
+# 5. Current d8/R8. The d8 bundled with build-tools 34 (R8 8.2.2) crashes with an
+# internal NPE on this codebase, so compile dex with a maintained R8 release.
+R8_JAR="$TOOLS_DIR/r8.jar"
+R8_VERSION="8.9.35"
+if [[ ! -f "$R8_JAR" ]]; then
+  echo "[build] Downloading R8 $R8_VERSION (d8)..."
+  curl -f -sSL "https://storage.googleapis.com/r8-releases/raw/$R8_VERSION/r8.jar" -o "$R8_JAR"
+fi
+
 rm -rf "$DL_DIR"
 echo "[OK] Workspace tools ready in $TOOLS_DIR"

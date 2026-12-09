@@ -49,6 +49,7 @@ public final class TunForwarder {
     private static final int PROTO_ICMP = 1;
     private static final int PROTO_TCP = 6;
     private static final int PROTO_UDP = 17;
+    private static final int PROTO_ICMPV6 = 58;
 
     private static final int FLAG_FIN = 0x01;
     private static final int FLAG_SYN = 0x02;
@@ -237,10 +238,15 @@ public final class TunForwarder {
         // Immediately reject QUIC (UDP 443) and HTTP/UDP (80) so Chromium/OkHttp/ExoPlayer fall back to TCP in <1ms
         // instead of stalling the UDP worker pool on 5s receive timeouts.
         if (dstPort == 443 || dstPort == 80) {
+            byte[] icmp;
             if (srcIp.length == 4 && dstIp.length == 4) {
-                byte[] icmp = buildIcmpv4PortUnreachable(srcIp, dstIp, pkt, off);
-                if (icmp != null) writePacket(icmp);
+                icmp = buildIcmpv4PortUnreachable(srcIp, dstIp, pkt, off);
+            } else if (srcIp.length == 16 && dstIp.length == 16) {
+                icmp = buildIcmpv6PortUnreachable(srcIp, dstIp, pkt, off);
+            } else {
+                return;
             }
+            if (icmp != null) writePacket(icmp);
             return;
         }
 
@@ -699,6 +705,31 @@ public final class TunForwarder {
             int csum = checksum(pkt, 20, icmpLen, 0);
             pkt[22] = (byte) (csum >> 8);
             pkt[23] = (byte) csum;
+            return pkt;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * ICMPv6 Destination Unreachable / Port Unreachable. Without this, QUIC (UDP 443) over IPv6
+     * is silently dropped and apps wait for the QUIC handshake timeout before retrying on TCP.
+     */
+    private static byte[] buildIcmpv6PortUnreachable(byte[] clientIp, byte[] remoteIp, byte[] origPkt, int udpOff) {
+        try {
+            int copyLen = Math.min(origPkt.length, 1232);
+            int icmpLen = 8 + copyLen;
+            int totalLen = 40 + icmpLen;
+            byte[] pkt = new byte[totalLen];
+            writeIpHeader(pkt, totalLen, PROTO_ICMPV6, remoteIp, clientIp);
+            pkt[40] = 1; // Destination Unreachable
+            pkt[41] = 4; // Port Unreachable
+            pkt[42] = 0;
+            pkt[43] = 0;
+            System.arraycopy(origPkt, 0, pkt, 48, copyLen);
+            int csum = transportChecksum(remoteIp, clientIp, PROTO_ICMPV6, pkt, 40, icmpLen);
+            pkt[42] = (byte) (csum >> 8);
+            pkt[43] = (byte) csum;
             return pkt;
         } catch (Exception e) {
             return null;
